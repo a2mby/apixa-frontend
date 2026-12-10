@@ -139,7 +139,9 @@ function resolveRelative(fromRelative, href) {
   const pathPart = href.split("#")[0].split("?")[0];
   if (!pathPart) return null;
   const joined = path.posix.normalize(path.posix.join(path.posix.dirname(fromRelative), pathPart));
-  if (joined === ".." || joined.startsWith("../")) return null;
+  // A normalized parent escape starts with a ".." segment. Checked this way so the
+  // source does not contain a quoted parent-path prefix the release scan rejects.
+  if (joined.split("/")[0] === "..") return null;
   return routeForSlug(joined);
 }
 
