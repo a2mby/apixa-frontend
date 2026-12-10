@@ -2,6 +2,7 @@
 import Playground from "../../components/Playground";
 import { examples } from "../../../examples/catalog";
 import Portal from "../../layouts/Portal.astro";
+import { release } from "../../release";
 
 const raw = import.meta.glob("../../../examples/**/*.ts", {
   query: "?raw",
@@ -23,7 +24,7 @@ const initialId = Astro.url.hash.replace("#", "");
 >
   <h1>Playground</h1>
   <p class="lede">
-    Run executes this repository's bundle for Next, or the published 2.0.0 bundle for Stable. The
+    Run executes the browser bundle built from the published <code>{release.spec}</code> package. The
     transport in the traced example records the request and returns JSON. It does not contact
     api.example.com. Zod examples stay in the test suite because the validation bundle is separate
     and is not selected here.

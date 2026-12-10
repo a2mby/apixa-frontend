@@ -63,4 +63,4 @@ Under 800px the playground and the settings fields stack. The carbon sheets keep
 
 ## Review
 
-A change is ready when the home page still states what Apixa does in the first heading, Stable and Next are visibly different, code is Courier Prime, and the checks in `website/AGENTS.md` pass.
+A change is ready when the home page still states what Apixa does in the first heading, the release the docs describe is visible, code is Courier Prime, and the checks in `AGENTS.md` pass.

@@ -2,6 +2,7 @@
 import StackBlitzButton from "../../components/StackBlitzButton";
 import { examples } from "../../../examples/catalog";
 import Portal from "../../layouts/Portal.astro";
+import { release } from "../../release";
 
 const raw = import.meta.glob("../../../examples/**/*.ts", {
   query: "?raw",
@@ -23,9 +24,10 @@ function sourceFor(file: string) {
   <h1>Examples</h1>
   <p class="lede">
     Each file in this list is the source used by the docs playground and by{" "}
-    <code>pnpm --filter @apixa/website test</code>. Browser examples also run from the playground.
-    The Zod example runs in Node only. React hooks are documented under Next and are not executed
-    here, because they need a React tree and TanStack Query.
+    <code>pnpm test</code>, against the published <code>{release.spec}</code> package. Browser
+    examples also run from the playground. The Zod example runs in Node only. The React hooks
+    example checks the exports and does not render, because hooks need a React tree and TanStack
+    Query.
   </p>
   <div class="example-list">
     {
@@ -34,7 +36,7 @@ function sourceFor(file: string) {
           <h2>{example.title}</h2>
           <p>{example.description}</p>
           <p>
-            {example.category}. Apixa {example.apixaVersion}. {example.environment} execution.{" "}
+            {example.category}. Apixa {release.version}. {example.environment} execution.{" "}
             {example.browser ? "Browser bundle available." : "Not bundled for the browser runner."}
           </p>
           <p>
@@ -51,11 +53,7 @@ function sourceFor(file: string) {
                 Open in the playground
               </a>
             ) : null}
-            {example.channel === "stable" ? (
-              <StackBlitzButton client:load code={sourceFor(example.file)} />
-            ) : (
-              <p>StackBlitz installs from npm. 3.0.0-rc.1 is not published, so Next stays local.</p>
-            )}
+            <StackBlitzButton client:load code={sourceFor(example.file)} />
           </div>
         </article>
       ))

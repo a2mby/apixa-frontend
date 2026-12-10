@@ -1,214 +1,162 @@
-import { spawnSync } from "node:child_process";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import ts from "typescript";
+import {
+  describeRelease,
+  openSdkSource,
+  readManifest,
+  verifyRelease,
+} from "./lib/release.mjs";
 
+// Every path below is inside this repository. The SDK arrives as the pinned npm package in
+// node_modules and as git objects fetched at the pinned commit; see scripts/lib/release.mjs.
 const websiteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(websiteRoot, "..");
 const contentRoot = path.join(websiteRoot, "src/content/docs");
-const cacheRoot = path.join(websiteRoot, ".cache/apixa-2.0.0");
-const manifest = JSON.parse(
-  await readFile(path.join(websiteRoot, "publish-manifest.json"), "utf8"),
-);
+const manifest = await readManifest(websiteRoot);
+const release = describeRelease(manifest);
+const git = manifest.release.git;
+const packageRoot = path.join(websiteRoot, "node_modules", manifest.release.npm.package);
 const notes = JSON.parse(await readFile(path.join(websiteRoot, "reference/notes.json"), "utf8"));
 
 const rewritten = [];
 const published = [];
 const guideTitles = new Map();
 
+const sdk = await openSdkSource({ websiteRoot, manifest });
+await verifyRelease({ websiteRoot, manifest, sdk });
+await assertEveryGuideIsClassified();
+
 await rm(contentRoot, { recursive: true, force: true });
 await mkdir(contentRoot, { recursive: true });
 await mkdir(path.join(websiteRoot, "public/runtime"), { recursive: true });
 await mkdir(path.join(websiteRoot, "src/generated"), { recursive: true });
 
-await ensureStablePackage();
 const bundles = await buildBundles();
 await writeGuides();
-await writeStableGuide();
-await writeChannelIndexes();
+await writePackageReadme();
+await writeIndex();
 await writeChangelog();
 await writeMigrations();
 const apiCounts = await writeApiReference();
 await writeSidebar();
 await writeReport({ bundles, apiCounts });
 
-async function ensureStablePackage() {
-  const marker = path.join(cacheRoot, "package/package.json");
-  if (await exists(marker)) return;
-  await mkdir(cacheRoot, { recursive: true });
-  const packed = spawnSync("npm", ["pack", "apixa@2.0.0", "--pack-destination", cacheRoot], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  });
-  if (packed.status !== 0) {
-    throw new Error(packed.stderr || packed.stdout || "npm pack apixa@2.0.0 failed");
+/** A guide added to the SDK must be published or excluded on purpose, never silently skipped. */
+async function assertEveryGuideIsClassified() {
+  const root = `${git.guidesRoot}/`;
+  const present = sdk.list(git.commit, git.guidesRoot);
+  const listed = new Set(manifest.guides.map((guide) => `${root}${guide.source}`));
+  const problems = [];
+  for (const file of listed) {
+    if (!present.includes(file)) problems.push(`${file} is listed in publish-manifest.json but absent at ${release.shortCommit}`);
   }
-  const tarball = path.join(cacheRoot, "apixa-2.0.0.tgz");
-  const extracted = spawnSync("tar", ["-xzf", tarball, "-C", cacheRoot], { encoding: "utf8" });
-  if (extracted.status !== 0) throw new Error(extracted.stderr || "failed to extract apixa@2.0.0");
+  for (const file of present) {
+    const relative = file.slice(root.length);
+    if (listed.has(file) || !file.endsWith(".md")) continue;
+    if (relative.endsWith("README.md") || relative.startsWith("contributing/")) continue;
+    problems.push(`${file} is neither published nor excluded in publish-manifest.json`);
+  }
+  if (problems.length > 0) throw new Error(`Guide manifest does not match the SDK revision:\n- ${problems.join("\n- ")}`);
 }
 
 async function buildBundles() {
-  const nextOut = path.join(websiteRoot, "public/runtime/apixa-next.js");
-  const stableOut = path.join(websiteRoot, "public/runtime/apixa-stable.js");
+  const runtimeOut = path.join(websiteRoot, "public/runtime/apixa.js");
   const validationOut = path.join(websiteRoot, "public/runtime/apixa-validation.js");
-  const alias = {
-    "@apixa/core": path.join(repoRoot, "packages/core/src/index.ts"),
-    "@apixa/mocking": path.join(repoRoot, "packages/mocking/src/index.ts"),
-    "@apixa/validation": path.join(repoRoot, "packages/validation/src/index.ts"),
-    "@apixa/internal-shared": path.join(repoRoot, "packages/internal/shared/src/index.ts"),
-  };
-  await esbuild.build({
-    absWorkingDir: repoRoot,
-    entryPoints: [path.join(repoRoot, "src/index.ts")],
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    minify: true,
-    outfile: nextOut,
-    alias,
-    logLevel: "silent",
-  });
-  await esbuild.build({
-    absWorkingDir: repoRoot,
-    entryPoints: [path.join(repoRoot, "src/validation.ts")],
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    minify: true,
-    outfile: validationOut,
-    alias,
-    logLevel: "silent",
-  });
-  await esbuild.build({
-    absWorkingDir: repoRoot,
-    entryPoints: [path.join(cacheRoot, "package/dist/index.js")],
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    minify: true,
-    outfile: stableOut,
-    logLevel: "silent",
-  });
+  for (const [entry, outfile] of [
+    ["dist/index.js", runtimeOut],
+    ["dist/validation.js", validationOut],
+  ]) {
+    await esbuild.build({
+      absWorkingDir: websiteRoot,
+      entryPoints: [path.join(packageRoot, entry)],
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      minify: true,
+      outfile,
+      logLevel: "silent",
+    });
+  }
   return {
-    next: (await stat(nextOut)).size,
+    runtime: (await stat(runtimeOut)).size,
     validation: (await stat(validationOut)).size,
-    stable: (await stat(stableOut)).size,
   };
 }
 
 async function writeGuides() {
-  for (const guide of manifest.nextGuides) {
-    const sourcePath = path.join(repoRoot, guide.source);
-    const raw = await readFile(sourcePath, "utf8");
+  for (const guide of manifest.guides) {
+    const sourcePath = `${git.guidesRoot}/${guide.source}`;
+    const raw = sdk.show(git.commit, sourcePath);
     const title = firstHeading(raw) ?? guide.slug;
     const body = stripFirstHeading(raw);
-    const linked = rewriteMarkdownLinks(body, sourcePath, "next");
+    const linked = rewriteMarkdownLinks(body, sourcePath);
     const description = firstParagraph(linked);
     const page = `---
 title: ${yaml(title)}
 description: ${yaml(description)}
 sidebar:
   order: ${guide.order}
-  badge:
-    text: Next
-    variant: caution
 ---
 
-This page is generated from \`${guide.source}\` for the repository version **3.0.0-rc.1**. It is development documentation. Stable documentation is [apixa 2.0.0](/docs/).
-
-${guide.slug.endsWith("install") ? installCorrection() : ""}
 ${linked.trim()}
 `;
     await writePage(`${guide.slug}.md`, page);
     guideTitles.set(guide.slug, title);
-    published.push({ channel: "next", source: guide.source, route: `/${guide.slug}/` });
+    published.push({ source: `${sourcePath}@${release.shortCommit}`, route: `/${guide.slug}/` });
   }
 }
 
-async function writeStableGuide() {
-  const sourcePath = path.join(cacheRoot, "package/README.md");
+async function writePackageReadme() {
+  const sourcePath = path.join(packageRoot, "README.md");
   const raw = await readFile(sourcePath, "utf8");
-  const body = rewriteMarkdownLinks(stripFirstHeading(raw), sourcePath, "stable");
+  const body = rewriteMarkdownLinks(stripFirstHeading(raw), "README.md");
   const page = `---
-title: Package guide shipped in apixa 2.0.0
-description: The README from the published apixa@2.0.0 tarball, unchanged in technical content.
+title: Package README
+description: The README from the published ${release.spec} tarball.
 sidebar:
   order: 1
-  badge:
-    text: "2.0.0"
-    variant: note
 ---
 
-This is the README inside the npm tarball \`apixa@2.0.0\`, generated into the site at build time. It is the narrative documentation that release shipped. Relative links were pointed at the current GitHub tree because this repository has no \`2.0.0\` git tag to link to. Those targets can be newer than 2.0.0.
-
-The README text still mentions older dist-tags. Do not follow an unqualified \`npm install apixa\` from that README. Rechecked on 2026-12-04, \`npm install apixa\` installs the \`latest\` tag, which is the prerelease \`3.0.0-rc.0\`. This page's package is Stable \`2.0.0\`: \`npm install apixa@2.0.0\`. The repository tree \`3.0.0-rc.1\` is not on npm.
+This is the README inside the npm package \`${release.spec}\`, generated into the site at build time. Relative links point at the repository at the pinned release revision, [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}).
 
 ${body.trim()}
 `;
   await writePage("docs/guide.md", page);
-  published.push({
-    channel: "stable",
-    source: "npm:apixa@2.0.0/README.md",
-    route: "/docs/guide/",
-  });
+  published.push({ source: `npm:${release.spec}/README.md`, route: "/docs/guide/" });
 }
 
-async function writeChannelIndexes() {
+async function writeIndex() {
   await writePage(
     "docs/index.md",
     `---
-title: Apixa 2.0.0
-description: Stable documentation for the latest published Apixa version that is not a prerelease.
+title: Apixa ${release.version}
+description: Documentation for Apixa ${release.version}, the current stable release.
 sidebar:
   order: 0
-  badge:
-    text: Stable
-    variant: note
 ---
 
-Stable means **apixa@2.0.0**, the latest published version without a prerelease suffix.
+These pages document **${release.spec}**. Install exactly this release with:
 
-\`npm install apixa\` follows the \`latest\` dist-tag. Rechecked on 2026-12-04, that tag was **3.0.0-rc.0**, a prerelease. It is not Stable, and it is not this repository's unpublished 3.0.0-rc.1 tree. Install Stable with \`npm install apixa@2.0.0\`.
+\`\`\`sh
+${release.install}
+\`\`\`
 
-2.0.0 generates **16** built-in operations, including \`getBySlug\`, \`search\`, and \`upsert\`. It has no \`apixa/validation\` entry and no \`inspectSettings\`.
+Everything here is generated from two pinned sources, so it describes ${release.version} and nothing newer:
 
-- [Package guide](/docs/guide/) is the README from that tarball.
-- [API reference](/docs/reference/) is generated from that tarball's public declarations.
-- [Next](/docs/next/) is this repository's 3.0.0-rc.1 tree.
+- the published npm package \`${release.spec}\` (API reference, README, and the browser runtime used by the playground), and
+- the guides and changelog in [${git.repository.replace(/^https:\/\/github.com\//, "").replace(/\.git$/, "")} at \`${release.shortCommit}\`](${release.blobBase.replace("/blob/", "/tree/")}).
 
-There is no separate historical guide set in git. This repository has no release tags, so the published package is the Stable source.
-`,
-  );
-  await writePage(
-    "docs/next/index.md",
-    `---
-title: Apixa 3.0.0-rc.1
-description: Development documentation for the current repository tree.
-sidebar:
-  order: 0
-  badge:
-    text: Next
-    variant: caution
----
-
-Next means the **working tree of this repository**, \`package.json\` version **3.0.0-rc.1**. That version is not on npm. Do not run \`npm install apixa@3.0.0-rc.1\`. The published \`latest\` tag rechecked on 2026-12-04 was the prerelease \`3.0.0-rc.0\`. Stable is \`npm install apixa@2.0.0\`.
-
-This channel has 13 built-in operations. \`getBySlug\`, \`search\`, and \`upsert\` are not built-ins. \`settings\`, \`inspectSettings\`, \`emptyResponse\`, and \`apixa/validation\` are part of this tree.
-
-Guides below are copied from \`docs/guides/humans/\` at build time. They are not a second copy you edit by hand. Edit the source file, then rebuild.
-
-[Stable 2.0.0](/docs/) is a different API.
+Start with [Install and choose an entry point](/docs/getting-started/install/), or read the [package README](/docs/guide/) and the [API reference](/docs/reference/). Coming from v2? See [Migrating from v2 to v3](/docs/migrations/v2-to-v3/).
 `,
   );
 }
 
 async function writeChangelog() {
-  const sourcePath = path.join(repoRoot, "CHANGELOG.md");
-  const raw = await readFile(sourcePath, "utf8");
-  const body = rewriteMarkdownLinks(stripFirstHeading(raw), sourcePath, "next");
+  const sourcePath = "CHANGELOG.md";
+  const raw = sdk.show(git.commit, sourcePath);
+  const body = rewriteMarkdownLinks(stripFirstHeading(raw), sourcePath);
   await writePage(
     "changelog.md",
     `---
@@ -216,11 +164,12 @@ title: Changelog
 description: Release notes from the repository CHANGELOG.md.
 ---
 
-The text below is \`CHANGELOG.md\` from this repository. It still describes \`2.0.0\` as the published latest in its introduction. The npm registry rechecked on 2026-12-04 had \`latest\` at \`3.0.0-rc.0\` and did not have \`3.0.0-rc.1\`. \`npm install apixa\` installs that prerelease, not Stable.
+The text below is \`CHANGELOG.md\` at [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}), the revision these docs are generated from.
 
 ${body.trim()}
 `,
   );
+  published.push({ source: `${sourcePath}@${release.shortCommit}`, route: "/changelog/" });
 }
 
 async function writeMigrations() {
@@ -231,29 +180,27 @@ title: Migrations
 description: How to move between Apixa versions, and how to adopt Apixa.
 ---
 
-Version changes that have a guide:
+Guides:
 
-- [v2 to v3](/docs/next/migrations/v2-to-v3/) documents the 3.0.0-rc breaking changes. It lives on Next because that is the tree the guide describes. The guide's own text still says \`3.0.0-rc.0\`; this repository is now \`3.0.0-rc.1\`.
-- [Adopt Apixa](/docs/next/migrations/adopt-apixa/) is for a project that does not use Apixa yet.
+- [Migrating from v2 to v3](/docs/migrations/v2-to-v3/) lists the breaking changes between Apixa 2 and Apixa 3.
+- [Adopt Apixa](/docs/migrations/adopt-apixa/) is for a project that does not use Apixa yet.
 
-Stable 2.0.0 does not ship a separate migration guide. Its package README is the [2.0.0 guide](/docs/guide/).
-
-There is no published migration for \`3.0.0-rc.0\` to \`3.0.0-rc.1\` beyond the [changelog](/changelog/) entry for advanced settings.
+Release notes for every version are in the [changelog](/changelog/).
 `,
   );
 }
 
 async function writeApiReference() {
-  const nextCounts = await emitReference({
-    channel: "next",
-    slugPrefix: "docs/next/reference",
+  const dist = (file) => path.join(packageRoot, "dist", file);
+  const counts = await emitReference({
+    slugPrefix: "docs/reference",
     entries: [
-      ["apixa", path.join(repoRoot, "src/index.ts"), true],
-      ["core", path.join(repoRoot, "src/core.ts"), false],
-      ["mocking", path.join(repoRoot, "src/mocking/index.ts"), false],
-      ["validation", path.join(repoRoot, "src/validation.ts"), false],
-      ["react", path.join(repoRoot, "src/react/index.ts"), false],
-      ["react-advanced", path.join(repoRoot, "src/react/advanced.ts"), false],
+      ["apixa", dist("index.d.ts"), true],
+      ["core", dist("core.d.ts"), false],
+      ["mocking", dist("mocking/index.d.ts"), false],
+      ["validation", dist("validation.d.ts"), false],
+      ["react", dist("react/index.d.ts"), false],
+      ["react-advanced", dist("react/advanced.d.ts"), false],
     ],
     options: {
       target: ts.ScriptTarget.ES2022,
@@ -262,43 +209,13 @@ async function writeApiReference() {
       strict: true,
       skipLibCheck: true,
       jsx: ts.JsxEmit.ReactJSX,
-      baseUrl: repoRoot,
-      paths: {
-        "@apixa/core": ["packages/core/src/index.ts"],
-        "@apixa/mocking": ["packages/mocking/src/index.ts"],
-        "@apixa/mocking/register": ["packages/mocking/src/register.ts"],
-        "@apixa/mocking/node": ["packages/mocking/src/node.ts"],
-        "@apixa/validation": ["packages/validation/src/index.ts"],
-        "@apixa/react": ["packages/react/src/index.ts"],
-        "@apixa/react/advanced": ["packages/react/src/advanced.ts"],
-        "@apixa/internal-shared": ["packages/internal/shared/src/index.ts"],
-      },
     },
-    intro: `Generated from the public entry files in this repository (\`src/\`). Private modules are not listed unless a public entry re-exports them. Human notes sit above the generated signature where one was written.`,
+    intro: `Generated from the public declarations in the \`${release.spec}\` package. Human notes sit above the generated signature where one was written.`,
   });
-  const stableCounts = await emitReference({
-    channel: "stable",
-    slugPrefix: "docs/reference",
-    entries: [
-      ["apixa", path.join(cacheRoot, "package/dist/index.d.ts"), true],
-      ["core", path.join(cacheRoot, "package/dist/core.d.ts"), false],
-      ["mocking", path.join(cacheRoot, "package/dist/mocking/index.d.ts"), false],
-      ["react", path.join(cacheRoot, "package/dist/react/index.d.ts"), false],
-      ["react-advanced", path.join(cacheRoot, "package/dist/react/advanced.d.ts"), false],
-    ],
-    options: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      skipLibCheck: true,
-    },
-    intro: `Generated from the declarations in the \`apixa@2.0.0\` tarball. \`apixa/validation\` is not an export of that version. Notes written for 3.0.0-rc.1 are not copied onto symbols whose meaning changed.`,
-  });
-  return { next: nextCounts, stable: stableCounts };
+  return counts;
 }
 
-async function emitReference({ channel, slugPrefix, entries, options, intro }) {
+async function emitReference({ slugPrefix, entries, options, intro }) {
   const counts = {};
   const catalogLinks = [];
   for (const [name, file, full] of entries) {
@@ -311,12 +228,8 @@ async function emitReference({ channel, slugPrefix, entries, options, intro }) {
       await writePage(
         `${slugPrefix}/${name}.md`,
         `---
-title: ${yaml(`${channel === "next" ? "Next" : "2.0.0"} ${labelFor(name)}`)}
+title: ${yaml(labelFor(name))}
 description: ${yaml(`Public exports of ${labelFor(name)}.`)}
-sidebar:
-  badge:
-    text: ${channel === "next" ? "Next" : '"2.0.0"'}
-    variant: ${channel === "next" ? "caution" : "note"}
 ---
 
 ${intro}
@@ -337,16 +250,16 @@ ${rows}
       let slug = symbol.name;
       if (usedSlugs.has(slug.toLowerCase())) slug = `${symbol.name}-2`;
       usedSlugs.add(slug.toLowerCase());
-      const note = channel === "next" ? notes[symbol.name] : undefined;
+      const note = notes[symbol.name];
       const signature = symbol.signatures.map((line) => fence(line)).join("\n\n");
       await writePage(
         `${slugPrefix}/apixa/${slug}.md`,
         `---
 title: ${yaml(symbol.name)}
-description: ${yaml(note ? firstSentence(note) : `Exported from apixa (${channel}).`)}
+description: ${yaml(note ? firstSentence(note) : `Exported from apixa ${release.version}.`)}
 ---
 
-Exported from the root \`apixa\` entry (${channel === "next" ? "repository 3.0.0-rc.1" : "apixa@2.0.0"}).
+Exported from the root \`apixa\` entry (${release.spec}).
 
 ${note ? `${note.trim()}\n\n` : "No additional explanation is written for this export. The signature is generated from the public declaration.\n\n"}
 ${signature || "_No signature text was produced for this export._"}
@@ -354,10 +267,14 @@ ${signature || "_No signature text was produced for this export._"}
       );
       symbolLinks.push(`- [${symbol.name}](/${slugPrefix}/apixa/${slug}/)`);
     }
+    const unknown = Object.keys(notes).filter((key) => !symbols.some((symbol) => symbol.name === key));
+    if (unknown.length > 0) {
+      throw new Error(`reference/notes.json explains exports that ${release.spec} does not have: ${unknown.join(", ")}`);
+    }
     await writePage(
       `${slugPrefix}/index.md`,
       `---
-title: ${yaml(channel === "next" ? "API reference (Next)" : "API reference (2.0.0)")}
+title: API reference
 description: Public entry points and root exports.
 sidebar:
   order: 0
@@ -429,13 +346,15 @@ function kindOf(symbol) {
 }
 
 function writeSidebar() {
-  const guides = manifest.nextGuides;
   const sections = ["Getting started", "Features", "Migrations"];
-  const nextItems = [{ label: "Overview", link: "/docs/next/" }];
+  const items = [
+    { label: "Overview", link: "/docs/" },
+    { label: "Package README", link: "/docs/guide/" },
+  ];
   for (const section of sections) {
-    nextItems.push({
+    items.push({
       label: section,
-      items: guides
+      items: manifest.guides
         .filter((guide) => guide.section === section)
         .sort((a, b) => a.order - b.order)
         .map((guide) => ({
@@ -444,31 +363,19 @@ function writeSidebar() {
         })),
     });
   }
-  nextItems.push({
+  items.push({
     label: "API reference",
     items: [
-      { label: "Overview", link: "/docs/next/reference/" },
-      { label: "Core", link: "/docs/next/reference/core/" },
-      { label: "Mocking", link: "/docs/next/reference/mocking/" },
-      { label: "Validation", link: "/docs/next/reference/validation/" },
-      { label: "React", link: "/docs/next/reference/react/" },
-      { label: "React advanced", link: "/docs/next/reference/react-advanced/" },
+      { label: "Overview", link: "/docs/reference/" },
+      { label: "Core", link: "/docs/reference/core/" },
+      { label: "Mocking", link: "/docs/reference/mocking/" },
+      { label: "Validation", link: "/docs/reference/validation/" },
+      { label: "React", link: "/docs/reference/react/" },
+      { label: "React advanced", link: "/docs/reference/react-advanced/" },
     ],
   });
   const sidebar = [
-    {
-      label: "Stable 2.0.0",
-      items: [
-        { label: "Overview", link: "/docs/" },
-        { label: "Package guide", link: "/docs/guide/" },
-        { label: "API reference", link: "/docs/reference/" },
-        { label: "Core", link: "/docs/reference/core/" },
-        { label: "Mocking", link: "/docs/reference/mocking/" },
-        { label: "React", link: "/docs/reference/react/" },
-        { label: "React advanced", link: "/docs/reference/react-advanced/" },
-      ],
-    },
-    { label: "Next 3.0.0-rc.1", items: nextItems },
+    { label: `Apixa ${release.version}`, items },
     { label: "Changelog", link: "/changelog/" },
     { label: "Migrations", link: "/migrations/" },
   ];
@@ -482,29 +389,26 @@ async function writeReport({ bundles, apiCounts }) {
   const excluded = manifest.excluded
     .map((item) => `| \`${item.path}\` | ${item.reason} |`)
     .join("\n");
-  const publishedRows = published
-    .map((item) => `| ${item.channel} | \`${item.source}\` | ${item.route} |`)
-    .join("\n");
+  const publishedRows = published.map((item) => `| \`${item.source}\` | ${item.route} |`).join("\n");
   const linkRows = rewritten
     .map((item) => `| \`${item.from}\` | \`${item.href}\` | ${item.target} |`)
     .join("\n");
   const report = `# Content migration report
 
-Generated by \`website/scripts/prepare.mjs\`. Do not edit the generated Starlight pages by hand.
+Generated by \`scripts/prepare.mjs\`. Not committed. Do not edit the generated Starlight pages by hand.
 
-## Channels
+## Source
 
-| Channel | Source | What it is |
-| --- | --- | --- |
-| Stable | npm \`apixa@2.0.0\` | Latest published version without a prerelease suffix |
-| Next | this repository, \`3.0.0-rc.1\` | Not published. npm \`latest\` was \`3.0.0-rc.0\` on 2026-12-03 |
-
-No git tags are present, so Stable narrative docs are the tarball README plus generated declarations. Current human guides are not reused as Stable.
+| What | Pinned to |
+| --- | --- |
+| npm package | \`${release.spec}\`, integrity \`${manifest.release.npm.integrity}\` |
+| Release commit | \`${git.releaseCommit}\` |
+| Guides and changelog | \`${git.commit}\` under \`${git.guidesRoot}/\` |
 
 ## Published
 
-| Channel | Source | Route |
-| --- | --- | --- |
+| Source | Route |
+| --- | --- |
 ${publishedRows}
 
 API pages are generated as well. Export counts:
@@ -513,7 +417,7 @@ API pages are generated as well. Export counts:
 ${JSON.stringify(apiCounts, null, 2)}
 \`\`\`
 
-Browser bundles (minified bytes): next ${bundles.next}, validation ${bundles.validation}, stable ${bundles.stable}.
+Browser bundles (minified bytes): runtime ${bundles.runtime}, validation ${bundles.validation}.
 
 ## Excluded
 
@@ -523,36 +427,27 @@ ${excluded}
 
 ## Links rewritten off the site
 
-Published pages do not keep relative links into unpublished files. Those links now go to GitHub \`main\`, which can be newer than Stable 2.0.0.
+Published pages do not keep relative links into unpublished files. Those links point at the pinned commit, so they show the file as it was at ${release.version}.
 
 | Source | Original | Now |
 | --- | --- | --- |
 ${linkRows || "| — | — | — |"}
-
-## Needs a human update
-
-- \`CHANGELOG.md\` and \`docs/public-api.md\` still say \`2.0.0\` is the npm latest. The registry did not match that on 2026-12-03. The site states the registry result and does not rewrite those files.
-- \`docs/guides/humans/migrations/v2-to-v3.md\` names \`3.0.0-rc.0\`. The working tree is \`3.0.0-rc.1\`.
-- Stable has no guide for behavior that exists only in 2.0.0 beyond the package README. Missing historical guides are identified here rather than backfilled.
 `;
   await writeFile(path.join(websiteRoot, "CONTENT-REPORT.md"), report);
 }
 
-function rewriteMarkdownLinks(markdown, fromFile, channel) {
+/** Resolves a relative link inside the SDK repository to a site route or to GitHub at the pin. */
+function rewriteMarkdownLinks(markdown, fromRepoPath) {
   return markdown.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)([^)]*)\)/g, (full, bang, text, href) => {
     if (/^(https?:|mailto:|#)/.test(href)) return full;
     const [pathPart, hash] = href.split("#");
     if (!pathPart) return full;
-    const absolute = path.resolve(path.dirname(fromFile), pathPart);
-    const relative = path.relative(repoRoot, absolute);
-    const guide = manifest.nextGuides.find((item) => item.source === relative);
-    if (channel === "next" && guide) {
-      return `${bang}[${text}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
-    }
-    const githubPath = relative.split(path.sep).join("/");
-    const target = `https://github.com/a2mby/apixa/blob/main/${githubPath}${hash ? `#${hash}` : ""}`;
-    rewritten.push({ from: path.relative(repoRoot, fromFile), href, target });
-    return `${bang}[${text}](${target})`;
+    const target = path.posix.normalize(path.posix.join(path.posix.dirname(fromRepoPath), pathPart));
+    const guide = manifest.guides.find((item) => `${git.guidesRoot}/${item.source}` === target);
+    if (guide) return `${bang}[${text}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
+    const url = `${release.blobBase}/${target}${hash ? `#${hash}` : ""}`;
+    rewritten.push({ from: fromRepoPath, href, target: url });
+    return `${bang}[${text}](${url})`;
   });
 }
 
@@ -563,16 +458,6 @@ async function writePage(slug, contents) {
   const file = path.join(contentRoot, slug);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, withDraft);
-}
-
-function installCorrection() {
-  return `The install commands copied below were written when these notes called 2.0.0 the npm latest tag. Rechecked on 2026-12-04:
-
-- \`npm install apixa\` installs the \`latest\` tag: prerelease \`3.0.0-rc.0\`.
-- Stable is \`npm install apixa@2.0.0\`.
-- \`3.0.0-rc.1\` is this repository only. It is not an npm release.
-
-`;
 }
 
 function firstHeading(markdown) {

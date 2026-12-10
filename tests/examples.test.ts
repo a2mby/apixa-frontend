@@ -1,16 +1,24 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { examples } from "../examples/catalog";
-import { result as custom } from "../examples/next/custom-operation";
-import { result as pets } from "../examples/next/mock-pets";
-import { result as page } from "../examples/next/pagination-nav";
-import { result as hooks } from "../examples/next/react-hooks";
-import { result as user } from "../examples/next/schema-entity";
-import { result as settings } from "../examples/next/settings-layers";
-import { result as tracedUser, trace } from "../examples/next/traced-get";
+import { result as custom } from "../examples/custom-operation";
+import { operations, result as pets } from "../examples/mock-pets";
+import { result as page } from "../examples/pagination-nav";
+import { result as hooks } from "../examples/react-hooks";
+import { result as user } from "../examples/schema-entity";
+import { result as settings } from "../examples/settings-layers";
+import { result as tracedUser, trace } from "../examples/traced-get";
 
-describe("next examples", () => {
+describe("examples", () => {
   it("reads an inline mock without a network call", () => {
     expect(pets).toEqual([{ id: "1", name: "Rex" }]);
+  });
+
+  it("generates the 13 built-ins of Apixa 3 and none of the removed ones", () => {
+    expect(operations).toHaveLength(13);
+    for (const removed of ["getBySlug", "search", "upsert"]) {
+      expect(operations).not.toContain(removed);
+    }
   });
 
   it("runs a custom mock read", () => {
@@ -54,8 +62,8 @@ describe("next examples", () => {
   it("points every catalog file at a real example", () => {
     expect(examples.length).toBeGreaterThan(0);
     for (const example of examples) {
-      expect(example.file).toMatch(/^(next|stable)\//);
-      expect(example.apixaVersion).toMatch(/2\.0\.0|3\.0\.0-rc\.1/);
+      expect(example.file).toMatch(/^[a-z-]+\.ts$/);
+      expect(existsSync(new URL(`../examples/${example.file}`, import.meta.url))).toBe(true);
     }
   });
 });
