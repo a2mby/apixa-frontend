@@ -511,6 +511,258 @@
   color: var(--ink);
 }
 
+/* ---------- Launch video ---------- */
+
+.launch {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  grid-template-areas:
+    "media head"
+    "media list";
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(2.5rem, 7vw, 6rem);
+  row-gap: 1.25rem;
+  align-items: start;
+}
+
+.launch-head {
+  grid-area: head;
+  align-self: end;
+}
+
+.launch-head .note {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.launch-media {
+  grid-area: media;
+  width: 100%;
+  margin: 0;
+}
+
+/* A plain device frame: one bezel, no notch, so the video stays the subject. */
+.phone {
+  --bezel: #0c0d0c;
+  position: relative;
+  padding: 9px;
+  border-radius: 46px;
+  background: var(--bezel);
+  box-shadow: var(--shadow-pop);
+}
+
+:root[data-theme="dark"] .phone {
+  --bezel: #1a1d1b;
+  box-shadow:
+    inset 0 0 0 1px var(--rule-strong),
+    var(--shadow-pop);
+}
+
+.phone video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 37px;
+  background: #0c0d0c;
+  object-fit: cover;
+}
+
+.launch-toggle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #0c0d0c;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.launch-toggle:active {
+  transform: scale(0.94);
+}
+
+/* Paused: a large play button over the poster. */
+[data-state="paused"] .launch-toggle {
+  top: 50%;
+  left: 50%;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin: -2.125rem 0 0 -2.125rem;
+  background: var(--carbon-yellow);
+  box-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
+}
+
+[data-state="paused"] .icon-pause,
+[data-state="playing"] .icon-play {
+  display: none;
+}
+
+[data-state="paused"] .icon-play {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-left: 0.2rem;
+}
+
+/* Playing: a small pause button in the corner, quiet until hover or focus. */
+[data-state="playing"] .launch-toggle {
+  right: 1.4rem;
+  bottom: 1.4rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: rgb(255 255 255 / 0.82);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  opacity: 0.7;
+}
+
+.launch-media[data-state="playing"]:hover .launch-toggle,
+.launch-media[data-state="playing"] .launch-toggle:focus-visible {
+  opacity: 1;
+}
+
+/* Sound: bottom-left, opposite the pause button. */
+.launch-sound {
+  position: absolute;
+  bottom: 1.4rem;
+  left: 1.4rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.82);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  color: #0c0d0c;
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+.launch-sound:hover {
+  background: #fff;
+}
+
+.launch-sound:active {
+  transform: scale(0.94);
+}
+
+[data-sound="off"] .icon-sound-on,
+[data-sound="on"] .icon-sound-off {
+  display: none;
+}
+
+.launch-sound:focus-visible,
+.launch-toggle:focus-visible {
+  outline: 2px solid var(--carbon-yellow);
+  outline-offset: 3px;
+}
+
+/* Chapters: hairline rows, like the destinations list. */
+.chapters {
+  grid-area: list;
+  max-width: 34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.chapters li {
+  margin: 0;
+}
+
+.chapters button {
+  display: grid;
+  grid-template-columns: 3rem minmax(7.5rem, 9rem) 1fr;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.62rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.chapters button:disabled {
+  cursor: default;
+}
+
+.chapters button:not(:disabled):hover {
+  background: var(--surface-2);
+}
+
+.chapter-time {
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.chapter-text {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.chapters button[aria-current="true"] .chapter-time {
+  color: var(--accent);
+}
+
+.chapters button[aria-current="true"] .chapter-label {
+  text-decoration: underline;
+  text-decoration-color: var(--carbon-yellow);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 960px) {
+  .launch {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "media"
+      "list";
+    grid-template-rows: none;
+    row-gap: 1.75rem;
+  }
+
+  .launch-media {
+    justify-self: center;
+    max-width: 340px;
+  }
+
+  .chapters {
+    max-width: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .chapters button {
+    grid-template-columns: 2.75rem 1fr;
+    gap: 0.1rem 0.75rem;
+  }
+
+  .chapter-text {
+    grid-column: 2;
+  }
+}
+
 /* ---------- Motion ---------- */
 
 /* The copies fan out from behind the top sheet once the window has landed. */
