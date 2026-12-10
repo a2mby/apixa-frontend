@@ -4,17 +4,17 @@
   "type": "module",
   "description": "Apixa developer portal. Static Astro site. Does not publish.",
   "scripts": {
-    "prepare:content": "node scripts/prepare.mjs",
-    "predev": "node scripts/prepare.mjs",
+    "prepare:content": "node scripts/prepare.mjs && node scripts/write-local-docs.mjs",
+    "predev": "pnpm prepare:content",
     "dev": "astro dev",
-    "prebuild": "node scripts/prepare.mjs",
+    "prebuild": "pnpm prepare:content",
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.examples.json",
     "test": "vitest run",
     "test:docs": "node scripts/verify-docs.mjs",
     "test:browser": "playwright test",
-    "verify": "node scripts/prepare.mjs && pnpm typecheck && pnpm test && pnpm test:docs && pnpm build && pnpm test:browser"
+    "verify": "node scripts/prepare.mjs && node scripts/write-local-docs.mjs && pnpm typecheck && pnpm test && pnpm test:docs && pnpm build && pnpm test:browser"
   },
   "dependencies": {
     "@astrojs/react": "^4.4.2",

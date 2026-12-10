@@ -322,6 +322,7 @@ describe("verifyRelease disagreements", () => {
     const sdk = {
       show: (_commit: string, file: string) =>
         file === "package.json" ? '{"version":"9.9.9"}' : "from-git\n",
+      changedFiles: () => [],
     };
     let message = "";
     try {
