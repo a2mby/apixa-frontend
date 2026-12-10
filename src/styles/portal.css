@@ -222,6 +222,7 @@ main > h1 {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0.6rem;
   margin: 1.25rem 0 0;
 }
@@ -990,4 +991,15 @@ kbd {
   .output-tab-list {
     padding-inline: 0.25rem;
   }
+}
+
+.share-notice {
+  max-width: var(--measure);
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--m-put) 45%, var(--rule));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--m-put) 12%, transparent);
+  color: var(--ink);
+  font-size: 0.88rem;
 }

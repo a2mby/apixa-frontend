@@ -65,6 +65,7 @@ const destinations = [
   ["/docs/", "Docs", `Read the guides for ${release.spec}.`],
   ["/playground/", "Playground", "Run the real package in the browser."],
   ["/architecture/", "Architecture", "The request pipeline, settings, and pagination."],
+  ["/docs/assistants/", "AI skills", "Optional official instructions for AI assistants."],
   [release.repository, "GitHub", "Source, issues, and releases."],
 ];
 ---
@@ -209,6 +210,10 @@ const destinations = [
           ))
         }
       </ul>
+      <p class="packet-note" data-reveal style="--d: 120ms">
+        Read the <a href="/docs/assistants/">AI skills guide</a>. The skills are also published at
+        <a href="https://github.com/a2mby/apixa-skills" target="_blank" rel="noopener noreferrer">a2mby/apixa-skills</a>.
+      </p>
       <p class="requirements">
         Node.js 22 or newer. Add <code>@tanstack/react-query</code> only when you import
         <code>apixa/react</code>.

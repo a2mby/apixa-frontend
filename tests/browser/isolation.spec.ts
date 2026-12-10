@@ -16,6 +16,7 @@ export const result = probes;
 
 test("playground user code cannot reach the site origin", async ({ page }) => {
   await page.goto("/playground/");
+  await expect(page.locator('iframe[title="Example runner"]')).toHaveAttribute("sandbox", "allow-scripts");
   await page.evaluate(() => localStorage.setItem("apixa-secret", "do-not-leak"));
   await page.context().addCookies([
     {
@@ -35,6 +36,28 @@ test("playground user code cannot reach the site origin", async ({ page }) => {
   expect(result).toContain("blocked");
   expect(await page.title()).toBe(title);
   expect(await page.evaluate(() => localStorage.getItem("apixa-secret"))).toBe("do-not-leak");
+});
+
+test("messages from the parent frame cannot finish a run", async ({ page }) => {
+  await page.goto("/playground/#mock-pets");
+  await page.evaluate(() => {
+    window.setInterval(() => {
+      for (const id of [1, 2, 3, 4, 5]) {
+        window.postMessage(
+          { source: "apixa-playground", id, ok: true, result: "forged-from-parent" },
+          "*",
+        );
+      }
+    }, 20);
+  });
+  // The island hydrates after the server-rendered button appears; retry until the click lands.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.locator("#run-status")).not.toHaveText("Not run yet", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(page.locator("#run-status")).toHaveText("Finished", { timeout: 20_000 });
+  await expect(page.locator("#run-result")).toContainText("Rex");
+  await expect(page.locator("#run-result")).not.toContainText("forged-from-parent");
 });
 
 async function replaceExample(page: import("@playwright/test").Page, source: string) {

@@ -18,6 +18,13 @@ test("home explains the product and links to the docs", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Read the docs" })).toBeVisible();
   await expect(page.getByText(release.install).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the playground" })).toBeVisible();
+  await expect(page.getByText("These are the thirteen calls")).toBeVisible();
+  await expect(
+    page.getByText("A matching path does not mean the backend implements that route."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Generated operations" }).locator("tbody").getByRole("row"),
+  ).toHaveCount(13);
   const box = await page.locator("body").boundingBox();
   const width = page.viewportSize()?.width ?? 0;
   expect(box?.width ?? 0).toBeLessThanOrEqual(width + 1);
@@ -112,6 +119,8 @@ test("playground runs the pinned release bundle", async ({ page }) => {
 });
 
 test("the playground shares edited code and downloads a project", async ({ page, context }) => {
+  // Two page loads, a run, and a download: allow for a loaded CI machine.
+  test.setTimeout(60_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/playground/#mock-pets");
   const download = page.getByRole("button", { name: `Download this example as a project for ${release.spec}` });
@@ -133,6 +142,16 @@ test("the playground shares edited code and downloads a project", async ({ page,
     await expect(page.locator("#run-status")).not.toHaveText("Not run yet", { timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   await expect(page.locator("#run-result")).toContainText("shared", { timeout: 20_000 });
+  await expect(page.getByRole("note")).toContainText("Shared code.");
+  // Downloading someone else's code asks first; dismissing it downloads nothing.
+  let downloaded = false;
+  page.on("download", () => {
+    downloaded = true;
+  });
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("button", { name: `Download this example as a project for ${release.spec}` }).click();
+  await page.waitForTimeout(500);
+  expect(downloaded).toBe(false);
 
   const retired = await page.goto("/examples/");
   expect(retired?.status()).toBe(404);
@@ -156,6 +175,52 @@ test("architecture settings explain an invalid timeout instead of failing silent
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByLabel("Resource timeout in milliseconds").fill("");
   await expect(page.locator("#settings-result")).toContainText("2500");
+});
+
+test("docs navigation reaches the API reference", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Read the docs" }).click();
+  await expect(page).toHaveURL(/\/docs\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.locator("main").getByRole("link", { name: "API reference" }).click();
+  await expect(page).toHaveURL(/\/docs\/reference\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "API reference" })).toBeVisible();
+});
+
+test("playground loads the runner", async ({ page }) => {
+  await page.goto("/playground/");
+  await expect(page.getByRole("heading", { level: 1, name: "Playground" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Example" })).toBeVisible();
+  const frame = page.locator('iframe[title="Example runner"]');
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+});
+
+test("homepage hero and primary links are visible at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Define the resource once." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the docs" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the playground" })).toBeVisible();
+  await expect(page.getByText(release.install).first()).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Docs" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Playground" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Installation" })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("unknown paths use the site 404 page", async ({ page }) => {
+  const response = await page.goto("/this-page-is-not-on-the-site/");
+  expect(response?.status()).toBe(404);
+  await expect(page).toHaveTitle("Page not found — Apixa");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("That page is not on this site.");
+  await page.locator("main").getByRole("link", { name: "docs", exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/$/);
 });
 
 test("pages have no serious accessibility violations", async ({ page }) => {

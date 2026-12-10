@@ -541,3 +541,9 @@ html.reveal .stage.is-in .carbon::before {
 .method {
   transition: transform 160ms var(--ease-out);
 }
+
+.packet-note {
+  margin: 1rem 0 0;
+  color: var(--ink-faint);
+  font-size: 0.88rem;
+}

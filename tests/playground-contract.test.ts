@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
+import { frameDocument, parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
 import { exampleProject } from "../src/playground/project";
-import { decodeCode, encodeCode, projectZip } from "../src/playground/share";
+import { decodeCode, encodeCode, MAX_ENCODED, MAX_SOURCE, projectZip } from "../src/playground/share";
 import { unzipSync, strFromU8 } from "fflate";
 import { release } from "../src/release";
 
@@ -23,6 +24,44 @@ describe("playground messages", () => {
     const rewritten = rewriteApixaImports(`import { defineApi } from "apixa";\n`);
     expect(rewritten).toContain('from "apixa-runtime:"');
     expect(rewritten).not.toContain("http");
+  });
+
+  it("drops a late result addressed to an older run", () => {
+    const late = { source: "apixa-playground", id: 4, ok: true, result: "stale" };
+    expect(parsePlaygroundMessage(late, 5)).toBeNull();
+    expect(parsePlaygroundMessage({ ...late, id: 5 }, 5)?.result).toBe("stale");
+  });
+
+  it("rejects malformed results instead of rendering them", () => {
+    expect(parsePlaygroundMessage(null, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: "yes" }, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, logs: "nope" }, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, error: 5 }, 1)).toBeNull();
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(() =>
+      parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, result: circular }, 1),
+    ).not.toThrow();
+  });
+
+  it("pins the run id into the frame and keeps the runner script closed", () => {
+    const document = frameDocument("runtime</script><script>alert(1)", "user</script>", 4);
+    expect(document).toContain("id: 4");
+    expect(document.split("</script>").length - 1).toBe(1);
+    expect(document).toContain("connect-src 'none'");
+    expect(document).not.toContain("allow-same-origin");
+  });
+});
+
+describe("playground frame", () => {
+  it("keeps the runner sandbox at allow-scripts only", () => {
+    const source = readFileSync(new URL("../src/components/Playground.tsx", import.meta.url), "utf8");
+    expect(source).toContain('sandbox="allow-scripts"');
+    expect(source).not.toContain("allow-same-origin");
+    expect(source).not.toContain("allow-popups");
+    expect(source).not.toContain("allow-top-navigation");
+    expect(source).not.toContain("allow-forms");
+    expect(source).not.toContain("allow-scripts allow-");
   });
 });
 
@@ -73,5 +112,16 @@ describe("share links", () => {
 
   it("rejects a damaged link instead of throwing", () => {
     expect(decodeCode("not-a-real-share-link")).toBeNull();
+    expect(decodeCode("has spaces and / slashes")).toBeNull();
+  });
+
+  it("refuses links that are too long or inflate past the source limit", () => {
+    expect(decodeCode("A".repeat(MAX_ENCODED + 1))).toBeNull();
+    // A few kilobytes of compressed zeros inflate to megabytes.
+    const bomb = encodeCode("0".repeat(MAX_SOURCE * 20));
+    expect(bomb.length).toBeLessThan(MAX_ENCODED);
+    expect(decodeCode(bomb)).toBeNull();
+    const largest = "x".repeat(MAX_SOURCE);
+    expect(decodeCode(encodeCode(largest))).toBe(largest);
   });
 });

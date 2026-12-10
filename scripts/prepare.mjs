@@ -3,6 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import ts from "typescript";
+import {
+  apiCoverageDocument,
+  isPublicExportName,
+  planApiEntries,
+  sanitizeTypeText,
+} from "./lib/api-entries.mjs";
+import { guideLabelAtSnapshot, guidePathAtSnapshot } from "./lib/guide-links.mjs";
 import { describeRelease, ensureRelease, readManifest } from "./lib/release.mjs";
 
 // Every path below is inside this repository. The SDK arrives as the pinned npm package in
@@ -33,9 +40,9 @@ await writePackageReadme();
 await writeIndex();
 await writeChangelog();
 await writeMigrations();
-const apiCounts = await writeApiReference();
-await writeSidebar();
-await writeReport({ bundles, apiCounts });
+const api = await writeApiReference();
+await writeSidebar(api.entries);
+await writeReport({ bundles, apiCounts: api.counts });
 
 /** A guide added to the SDK must be published or excluded on purpose, never silently skipped. */
 async function assertEveryGuideIsClassified() {
@@ -113,7 +120,7 @@ sidebar:
   order: 1
 ---
 
-This is the README inside the npm package \`${release.spec}\`, generated into the site at build time. Relative links point at the repository at the pinned release revision, [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}).
+This is the README inside the npm package \`${release.spec}\`, generated into the site at build time. Links to guides published here stay on this site. Other relative links open the docs snapshot [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}).
 
 ${body.trim()}
 `;
@@ -185,96 +192,93 @@ Release notes for every version are in the [changelog](/changelog/).
 }
 
 async function writeApiReference() {
-  const dist = (file) => path.join(packageRoot, "dist", file);
-  const counts = await emitReference({
-    slugPrefix: "docs/reference",
-    entries: [
-      ["apixa", dist("index.d.ts"), true],
-      ["core", dist("core.d.ts"), false],
-      ["mocking", dist("mocking/index.d.ts"), false],
-      ["validation", dist("validation.d.ts"), false],
-      ["react", dist("react/index.d.ts"), false],
-      ["react-advanced", dist("react/advanced.d.ts"), false],
-    ],
-    options: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      skipLibCheck: true,
-      jsx: ts.JsxEmit.ReactJSX,
-    },
-    intro: `Generated from the public declarations in the \`${release.spec}\` package. Human notes sit above the generated signature where one was written.`,
-  });
-  return counts;
+  const installed = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
+  const exclusions = await readApiExclusions();
+  const planned = planApiEntries(installed, exclusions);
+  const options = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    jsx: ts.JsxEmit.ReactJSX,
+  };
+  const active = planned.filter((entry) => !entry.excluded);
+  const program = ts.createProgram(
+    active.map((entry) => path.join(packageRoot, entry.typesPath)),
+    options,
+  );
+  const checker = program.getTypeChecker();
+  const counts = {};
+  const uncertain = [];
+  const intro = `Generated from the public declarations in the \`${release.spec}\` package. Human notes sit above the generated signature where one was written.`;
+
+  const root = active.find((entry) => entry.root);
+  const rootSymbols = root ? loadExports(program, checker, path.join(packageRoot, root.typesPath), uncertain, root) : [];
+  if (root) {
+    counts[root.exportKey] = rootSymbols.length;
+    await writeRootSymbolPages(root, rootSymbols);
+  }
+  const known = new Set(rootSymbols.map((symbol) => symbol.name));
+  const unknown = Object.keys(notes).filter((key) => !known.has(key));
+  if (unknown.length > 0) {
+    throw new Error(`reference/notes.json explains exports that ${release.spec} does not have: ${unknown.join(", ")}`);
+  }
+
+  for (const entry of active) {
+    if (entry.root) continue;
+    const symbols = loadExports(program, checker, path.join(packageRoot, entry.typesPath), uncertain, entry);
+    counts[entry.exportKey] = symbols.length;
+    const page = symbols.length === 0 ? await zeroExportPage(entry) : entryPage(entry, symbols);
+    await writePage(`${entry.slug}.md`, page);
+  }
+  for (const entry of planned) {
+    if (entry.excluded) counts[entry.exportKey] = 0;
+  }
+
+  await writePage("docs/reference/index.md", overviewPage(rootSymbols, active, counts, intro));
+  const coverage = apiCoverageDocument(installed, exclusions, counts);
+  await writeFile(
+    path.join(websiteRoot, "src/generated/api-coverage.json"),
+    `${JSON.stringify(coverage, null, 2)}\n`,
+  );
+  if (uncertain.length > 0) {
+    console.warn(`API signatures without a resolved type body:\n- ${uncertain.join("\n- ")}`);
+  }
+  return {
+    counts: Object.fromEntries(planned.map((entry) => [entry.specifier, counts[entry.exportKey] ?? 0])),
+    entries: planned,
+  };
 }
 
-async function emitReference({ slugPrefix, entries, options, intro }) {
-  const counts = {};
-  const catalogLinks = [];
-  for (const [name, file, full] of entries) {
-    const { symbols } = loadExports(file, options);
-    counts[name] = symbols.length;
-    if (!full) {
-      const rows = symbols
-        .map((symbol) => `| \`${escapeCell(symbol.name)}\` | ${escapeCell(symbol.kind)} |`)
-        .join("\n");
-      await writePage(
-        `${slugPrefix}/${name}.md`,
-        `---
-title: ${yaml(labelFor(name))}
-description: ${yaml(`Public exports of ${labelFor(name)}.`)}
----
+async function readApiExclusions() {
+  try {
+    return JSON.parse(await readFile(path.join(websiteRoot, "reference/api-exclusions.json"), "utf8"));
+  } catch (error) {
+    if (error && error.code === "ENOENT") return {};
+    throw error;
+  }
+}
 
-${intro}
-
-${symbols.length} exports. Signatures for the root \`apixa\` entry are on their own pages. This entry is the rest of the public surface.
-
-| Export | Kind |
-| --- | --- |
-${rows}
-`,
-      );
-      catalogLinks.push(`- [${labelFor(name)}](/${slugPrefix}/${name}/) (${symbols.length})`);
-      continue;
-    }
-    const symbolLinks = [];
-    const usedSlugs = new Set();
-    for (const symbol of symbols) {
-      let slug = symbol.name;
-      if (usedSlugs.has(slug.toLowerCase())) slug = `${symbol.name}-2`;
-      usedSlugs.add(slug.toLowerCase());
-      const note = notes[symbol.name];
-      const signature = symbol.signatures.map((line) => fence(line)).join("\n\n");
-      await writePage(
-        `${slugPrefix}/apixa/${slug}.md`,
-        `---
-title: ${yaml(symbol.name)}
-description: ${yaml(note ? firstSentence(note) : `Exported from apixa ${release.version}.`)}
----
-
-Exported from the root \`apixa\` entry (${release.spec}).
-
-${note ? `${note.trim()}\n\n` : "No additional explanation is written for this export. The signature is generated from the public declaration.\n\n"}
-${signature || "_No signature text was produced for this export._"}
-`,
-      );
-      symbolLinks.push(`- [${symbol.name}](/${slugPrefix}/apixa/${slug}/)`);
-    }
-    const unknown = Object.keys(notes).filter((key) => !symbols.some((symbol) => symbol.name === key));
-    if (unknown.length > 0) {
-      throw new Error(`reference/notes.json explains exports that ${release.spec} does not have: ${unknown.join(", ")}`);
-    }
-    await writePage(
-      `${slugPrefix}/index.md`,
-      `---
+function overviewPage(rootSymbols, entries, counts, intro) {
+  const symbolLinks = rootSymbols.map((symbol) => `- [${symbol.name}](/docs/reference/apixa/${symbol.slug}/)`);
+  const entryLinks = entries
+    .filter((entry) => !entry.root)
+    .map((entry) => {
+      const count = counts[entry.exportKey] ?? 0;
+      const detail = count === 0 ? "side effect, no named exports" : `${count} exports`;
+      return `- [${entry.specifier}](/${entry.slug}/) (${detail})`;
+    });
+  return `---
 title: API reference
-description: Public entry points and root exports.
+description: Public entry points and root exports of ${release.spec}.
 sidebar:
   order: 0
 ---
 
 ${intro}
+
+Import the root entry as \`${release.package}\`.
 
 ## Root exports
 
@@ -282,49 +286,310 @@ ${symbolLinks.join("\n")}
 
 ## Other public entries
 
-${catalogLinks.join("\n")}
+${entryLinks.join("\n")}
+`;
+}
+
+async function writeRootSymbolPages(entry, symbols) {
+  for (const symbol of symbols) {
+    const note = notes[symbol.name];
+    const signature = symbol.signatures.map((line) => fence(line)).join("\n\n");
+    await writePage(
+      `${entry.slug}/${symbol.slug}.md`,
+      `---
+title: ${yaml(symbol.name)}
+description: ${yaml(note ? firstSentence(note) : `Exported from apixa ${release.version}.`)}
+---
+
+Exported from the root \`${release.package}\` entry (${release.spec}).
+
+${note ? `${note.trim()}\n\n` : "No additional explanation is written for this export. The signature is generated from the public declaration.\n\n"}${signature || "_No signature text was produced for this export._"}
 `,
     );
   }
-  return counts;
 }
 
-function loadExports(file, options) {
-  const program = ts.createProgram([file], options);
-  const checker = program.getTypeChecker();
-  const source = program.getSourceFile(file);
-  if (!source) return { symbols: [] };
+function entryPage(entry, symbols) {
+  const blocks = symbols
+    .map((symbol) => {
+      const signature = symbol.signatures.map((line) => fence(line)).join("\n\n");
+      return `## \`${symbol.name}\`\n\n**Kind:** ${symbol.kind}\n\n${signature || "_No signature text was produced for this export._"}`;
+    })
+    .join("\n\n");
+  return `---
+title: ${yaml(entry.specifier)}
+description: ${yaml(`Public exports of ${entry.specifier}.`)}
+---
+
+Generated from the public declarations in the \`${release.spec}\` package.
+
+Import this entry as \`${entry.specifier}\`.
+
+${blocks}
+`;
+}
+
+async function zeroExportPage(entry) {
+  const body = await zeroExportBody(entry);
+  return `---
+title: ${yaml(entry.specifier)}
+description: ${yaml(`Side-effect entry ${entry.specifier} with no named exports.`)}
+---
+
+${body}
+`;
+}
+
+async function zeroExportBody(entry) {
+  const runtimeRelative = entry.importPath?.replace(/^\.\//, "") ?? "";
+  const runtimeText = runtimeRelative
+    ? await readFile(path.join(packageRoot, runtimeRelative), "utf8")
+    : "";
+  const terminal = await terminalDeclaration(entry.typesPath);
+  const paragraphs = [
+    `Import this entry as \`${entry.specifier}\`.`,
+    "This entry has no named exports. Import it for its side effect. There is no export list.",
+  ];
+  if (runtimeText.includes("registerMockDatasetLoader(loadDatasetRecords)")) {
+    paragraphs.push(
+      `\`${runtimeRelative}\` calls \`registerMockDatasetLoader(loadDatasetRecords)\`.`,
+    );
+    const registerDoc = await functionDoc("registerMockDatasetLoader");
+    const loadDoc = await functionDoc("loadDatasetRecords");
+    if (registerDoc) {
+      paragraphs.push(`The installed declaration of \`registerMockDatasetLoader\` says: ${registerDoc}`);
+    }
+    if (loadDoc) {
+      paragraphs.push(`The installed declaration of \`loadDatasetRecords\` says: ${loadDoc}`);
+    }
+  } else if (runtimeText.trim()) {
+    paragraphs.push(`Runtime module \`${runtimeRelative}\`:\n\n\`\`\`js\n${runtimeText.trim()}\n\`\`\``);
+  }
+  paragraphs.push(
+    `Resolved declaration (\`${terminal.relative}\`):\n\n\`\`\`ts\n${terminal.text.trim()}\n\`\`\``,
+  );
+  return paragraphs.join("\n\n");
+}
+
+async function terminalDeclaration(relativeTypesPath) {
+  let current = path.resolve(packageRoot, relativeTypesPath);
+  const seen = new Set();
+  for (let hop = 0; hop < 8; hop += 1) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    const text = await readFile(current, "utf8");
+    const star = text.trim().match(/^export\s+\*\s+from\s+["']([^"']+)["'];?$/);
+    if (!star) return { relative: path.relative(packageRoot, current), text };
+    current = await resolveDeclarationFile(path.dirname(current), star[1]);
+  }
+  const text = await readFile(current, "utf8");
+  return { relative: path.relative(packageRoot, current), text };
+}
+
+async function resolveDeclarationFile(directory, specifier) {
+  const base = path.resolve(directory, specifier);
+  const candidates = [base];
+  if (base.endsWith(".js")) candidates.push(base.replace(/\.js$/, ".d.ts"));
+  if (!base.endsWith(".d.ts") && !base.endsWith(".js")) {
+    candidates.push(`${base}.d.ts`, path.join(base, "index.d.ts"));
+  }
+  for (const candidate of candidates) {
+    try {
+      await stat(candidate);
+      return candidate;
+    } catch {
+      // The next candidate may be the emitted declaration.
+    }
+  }
+  throw new Error(`Cannot resolve declaration ${specifier} from ${directory}`);
+}
+
+async function functionDoc(functionName) {
+  const root = path.join(packageRoot, "dist", "types");
+  const files = await walkFiles(root);
+  const pattern = new RegExp(`export declare function ${functionName}\\b`);
+  for (const file of files) {
+    const text = await readFile(file, "utf8");
+    const index = text.search(pattern);
+    if (index === -1) continue;
+    return jsDocBefore(text, index);
+  }
+  return null;
+}
+
+function jsDocBefore(text, index) {
+  const before = text.slice(0, index);
+  const end = before.lastIndexOf("*/");
+  if (end === -1 || !/^\s*$/.test(before.slice(end + 2))) return null;
+  const start = before.lastIndexOf("/**", end);
+  if (start === -1) return null;
+  return before
+    .slice(start + 3, end)
+    .replace(/^\s*\*\s?/gm, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function walkFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await walkFiles(full)));
+    else files.push(full);
+  }
+  return files;
+}
+
+function loadExports(program, checker, file, uncertain, entry) {
+  const resolved = path.resolve(file);
+  const source =
+    program.getSourceFile(resolved) ??
+    program.getSourceFile(file) ??
+    program.getSourceFiles().find((item) => path.resolve(item.fileName) === resolved);
+  if (!source) throw new Error(`TypeScript did not load ${file}`);
   const moduleSymbol = checker.getSymbolAtLocation(source);
-  if (!moduleSymbol) return { symbols: [] };
-  const exports = checker.getExportsOfModule(moduleSymbol);
-  const symbols = exports
+  if (!moduleSymbol) return [];
+  const usedSlugs = new Set();
+  return checker
+    .getExportsOfModule(moduleSymbol)
     .map((symbol) => describeExport(checker, symbol))
     .filter(Boolean)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return { symbols };
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((symbol) => {
+      if (symbol.uncertain) uncertain.push(`${entry.specifier} ${symbol.name}`);
+      let slug = symbol.name;
+      if (usedSlugs.has(slug.toLowerCase())) slug = `${symbol.name}-2`;
+      usedSlugs.add(slug.toLowerCase());
+      return { ...symbol, slug };
+    });
 }
 
 function describeExport(checker, symbol) {
   const name = symbol.getName();
-  if (name.startsWith("__")) return null;
-  const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-  const declarations = resolved.getDeclarations() ?? [];
-  const location = declarations[0] ?? symbol.valueDeclaration;
-  const kind = kindOf(resolved);
-  const signatures = [];
-  if (location) {
-    const type = checker.getTypeOfSymbolAtLocation(resolved, location);
-    const calls = type.getCallSignatures();
-    if (calls.length > 0) {
-      for (const call of calls.slice(0, 6)) {
-        signatures.push(clip(checker.signatureToString(call)));
-      }
-      if (calls.length > 6) signatures.push(`/* ${calls.length - 6} more call signatures */`);
+  if (!isPublicExportName(name)) return null;
+  try {
+    const resolved = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    const declarations = resolved.getDeclarations() ?? [];
+    const location = declarations[0] ?? symbol.valueDeclaration;
+    const kind = kindOf(resolved);
+    const signatures = [];
+    let uncertain = false;
+    const written = signaturesFromDeclarations(name, declarations);
+    if (written.length > 0) {
+      signatures.push(...written);
+    } else if (!location) {
+      uncertain = true;
+      signatures.push(`${name} /* ${kind} */`);
     } else {
-      signatures.push(clip(`${name}: ${checker.typeToString(type)}`));
+      const type = checker.getTypeOfSymbolAtLocation(resolved, location);
+      const flags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
+      const calls = type.getCallSignatures();
+      if (calls.length > 0) {
+        pushCallableSignatures(signatures, name, "function", calls, (call) =>
+          checker.signatureToString(call, location, flags),
+        );
+      } else {
+        const constructs = type.getConstructSignatures();
+        const printed = sanitizeTypeText(checker.typeToString(type, location, flags));
+        if (constructs.length > 0 && (kind === "class" || printed === `typeof ${name}`)) {
+          pushCallableSignatures(signatures, name, "new", constructs, (call) =>
+            checker.signatureToString(call, location, flags),
+          );
+        } else if (printed !== "any" && printed !== "error") {
+          signatures.push(boundSignature(sanitizeTypeText(`${name}: ${printed}`)));
+        } else {
+          uncertain = true;
+          signatures.push(`${name} /* ${kind} */`);
+        }
+      }
+    }
+    return { name, kind, signatures: signatures.map((line) => guardFence(sanitizeTypeText(line))), uncertain };
+  } catch {
+    return { name, kind: "export", signatures: [`${name} /* signature unavailable */`], uncertain: true };
+  }
+}
+
+function signaturesFromDeclarations(name, declarations) {
+  const functions = [];
+  const classes = [];
+  for (const declaration of declarations) {
+    const source = declaration.getSourceFile();
+    if (
+      ts.isFunctionDeclaration(declaration) ||
+      ts.isMethodSignature(declaration) ||
+      ts.isMethodDeclaration(declaration)
+    ) {
+      functions.push(formatFunctionLike(name, declaration, source));
+    } else if (ts.isClassDeclaration(declaration)) {
+      classes.push(formatClass(name, declaration, source));
     }
   }
-  return { name, kind, signatures };
+  if (functions.length > 0) return functions.slice(0, 12);
+  if (classes.length > 0) return classes;
+  const structural = structuralSignature(name, declarations);
+  return structural ? [structural] : [];
+}
+
+function formatFunctionLike(name, declaration, source) {
+  const params = declaration.typeParameters?.length
+    ? `<${declaration.typeParameters.map((param) => param.getText(source)).join(", ")}>`
+    : "";
+  const args = declaration.parameters.map((param) => param.getText(source)).join(", ");
+  const ret = declaration.type ? `: ${declaration.type.getText(source)}` : "";
+  return `function ${name}${params}(${args})${ret}`;
+}
+
+function formatClass(name, declaration, source) {
+  const text = source.text.slice(declaration.getStart(source, false), declaration.getEnd()).trim();
+  const withoutExport = text.replace(/^export\s+(declare\s+)?/, "");
+  return withoutExport.replace(/^class\s+[A-Za-z0-9_$]+/, `class ${name}`);
+}
+
+function pushCallableSignatures(signatures, name, keyword, items, format) {
+  for (const item of items.slice(0, 12)) {
+    signatures.push(boundSignature(formatCallable(keyword, name, format(item))));
+  }
+  if (items.length > 12) signatures.push(`/* ${items.length - 12} more signatures */`);
+}
+
+function boundSignature(text) {
+  if (text.length <= 20000) return text;
+  return `${text.slice(0, 20000)}…`;
+}
+
+function formatCallable(keyword, name, text) {
+  const body = sanitizeTypeText(text).trim();
+  if (body.startsWith("<") || body.startsWith("(")) return `${keyword} ${name}${body}`;
+  return body;
+}
+
+function structuralSignature(name, declarations) {
+  for (const declaration of declarations) {
+    const source = declaration.getSourceFile();
+    if (ts.isTypeAliasDeclaration(declaration)) {
+      const params = declaration.typeParameters?.length
+        ? `<${declaration.typeParameters.map((param) => param.getText(source)).join(", ")}>`
+        : "";
+      return `type ${name}${params} = ${declaration.type.getText(source)}`;
+    }
+    if (ts.isInterfaceDeclaration(declaration)) {
+      const params = declaration.typeParameters?.length
+        ? `<${declaration.typeParameters.map((param) => param.getText(source)).join(", ")}>`
+        : "";
+      const heritage = declaration.heritageClauses?.map((clause) => clause.getText(source)).join(" ") ?? "";
+      const body = declaration.members.map((member) => indentTypeLines(member.getText(source))).join("\n");
+      return `interface ${name}${params}${heritage ? ` ${heritage}` : ""} {\n${body}\n}`;
+    }
+    if (ts.isEnumDeclaration(declaration)) {
+      const body = declaration.members.map((member) => indentTypeLines(member.getText(source))).join("\n");
+      return `enum ${name} {\n${body}\n}`;
+    }
+    if (ts.isVariableDeclaration(declaration) && declaration.type) {
+      return `${name}: ${declaration.type.getText(source)}`;
+    }
+  }
+  return null;
 }
 
 function kindOf(symbol) {
@@ -336,10 +601,25 @@ function kindOf(symbol) {
   if (flags & ts.SymbolFlags.Enum) return "enum";
   if (flags & ts.SymbolFlags.Variable) return "value";
   if (flags & ts.SymbolFlags.Method) return "method";
+  if (flags & (ts.SymbolFlags.ValueModule | ts.SymbolFlags.NamespaceModule)) return "namespace";
   return "export";
 }
 
-function writeSidebar() {
+function indentTypeLines(text) {
+  const lines = text.replace(/^\n+|\n+$/g, "").split("\n");
+  const pad = lines.reduce((min, line) => {
+    if (!line.trim()) return min;
+    return Math.min(min, line.match(/^\s*/)[0].length);
+  }, Number.POSITIVE_INFINITY);
+  const base = Number.isFinite(pad) ? pad : 0;
+  return lines.map((line) => (line.trim() ? `    ${line.slice(base)}` : "")).join("\n");
+}
+
+function guardFence(text) {
+  return String(text).replaceAll("```", "'''");
+}
+
+function writeSidebar(entries) {
   const sections = ["Getting started", "Features", "Migrations"];
   const items = [
     { label: "Overview", link: "/docs/" },
@@ -361,11 +641,9 @@ function writeSidebar() {
     label: "API reference",
     items: [
       { label: "Overview", link: "/docs/reference/" },
-      { label: "Core", link: "/docs/reference/core/" },
-      { label: "Mocking", link: "/docs/reference/mocking/" },
-      { label: "Validation", link: "/docs/reference/validation/" },
-      { label: "React", link: "/docs/reference/react/" },
-      { label: "React advanced", link: "/docs/reference/react-advanced/" },
+      ...entries
+        .filter((entry) => !entry.excluded && !entry.root)
+        .map((entry) => ({ label: entry.sidebarLabel, link: `/${entry.slug}/` })),
     ],
   });
   const sidebar = [
@@ -437,11 +715,13 @@ function rewriteMarkdownLinks(markdown, fromRepoPath) {
     const [pathPart, hash] = href.split("#");
     if (!pathPart) return full;
     const target = path.posix.normalize(path.posix.join(path.posix.dirname(fromRepoPath), pathPart));
-    const guide = manifest.guides.find((item) => `${git.guidesRoot}/${item.source}` === target);
-    if (guide) return `${bang}[${text}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
-    const url = `${release.blobBase}/${target}${hash ? `#${hash}` : ""}`;
+    const relocated = guidePathAtSnapshot(target, git.guidesRoot);
+    const label = guideLabelAtSnapshot(text, git.guidesRoot);
+    const guide = manifest.guides.find((item) => `${git.guidesRoot}/${item.source}` === relocated);
+    if (guide) return `${bang}[${label}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
+    const url = `${release.blobBase}/${relocated}${hash ? `#${hash}` : ""}`;
     rewritten.push({ from: fromRepoPath, href, target: url });
-    return `${bang}[${text}](${url})`;
+    return `${bang}[${label}](${url})`;
   });
 }
 
@@ -479,12 +759,6 @@ function firstSentence(text) {
   return clip(sentence, 180);
 }
 
-function labelFor(name) {
-  if (name === "apixa") return "apixa";
-  if (name === "react-advanced") return "apixa/react/advanced";
-  return `apixa/${name}`;
-}
-
 function fence(code) {
   return `\`\`\`ts\n${code}\n\`\`\``;
 }
@@ -497,8 +771,4 @@ function clip(value, max = 1200) {
   const text = value.replace(/\s+/g, " ").trim();
   if (text.length <= max) return text;
   return `${text.slice(0, max)}…`;
-}
-
-function escapeCell(value) {
-  return String(value).replaceAll("|", "\\|");
 }

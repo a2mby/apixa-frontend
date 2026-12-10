@@ -65,6 +65,8 @@ export default function Playground({ examples, sources, initialId }: Props) {
 
   // A shared link carries edited code for one example. It runs only when the visitor presses Run.
   const pendingShare = useRef<{ id: string; code: string } | null>(null);
+  // True while the editor holds code from someone else's link.
+  const [fromShare, setFromShare] = useState(false);
   useEffect(() => {
     const shared = new URLSearchParams(window.location.search).get(SHARE_PARAM);
     if (!shared) return;
@@ -87,8 +89,10 @@ export default function Playground({ examples, sources, initialId }: Props) {
     if (share && share.id === selected?.id) {
       pendingShare.current = null;
       setCode(share.code);
+      setFromShare(share.code !== original);
     } else {
       setCode(original);
+      setFromShare(false);
     }
     setOutput(null);
     // `selected` changes together with `original`.
@@ -237,6 +241,15 @@ export default function Playground({ examples, sources, initialId }: Props) {
 
   function download() {
     if (!selected) return;
+    // Running a download executes on the visitor's machine, outside the browser sandbox.
+    if (
+      fromShare &&
+      !window.confirm(
+        "This code came from a shared link, not from Apixa. The project runs on your computer with npm start. Download it only if you have read the code and trust it.",
+      )
+    ) {
+      return;
+    }
     const project = exampleProject(code, selected.id);
     const zip = projectZip(project);
     const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
@@ -328,6 +341,7 @@ export default function Playground({ examples, sources, initialId }: Props) {
               setRunning(false);
               setOutput(null);
               setCode(original);
+              setFromShare(false);
               toast("Example reset", { description: selected?.title });
             }}
           >
@@ -375,6 +389,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
           </button>
         </div>
       </div>
+      {fromShare ? (
+        <p className="share-notice" role="note">
+          <strong>Shared code.</strong> This came from a link, not from Apixa. It runs here only in the
+          sandbox when you press Run. Read it before downloading. Reset restores the original example.
+        </p>
+      ) : null}
       <div className="example-meta-row">
         {selected?.category ? <span className="example-category">{selected.category}</span> : null}
         <p className="example-description">{selected?.description}</p>
@@ -408,7 +428,6 @@ export default function Playground({ examples, sources, initialId }: Props) {
               theme={dark ? "dark" : "light"}
               extensions={[editor.javascript({ typescript: true }), editor.label]}
               onChange={setCode}
-              aria-label="Example editor"
             />
           )}
         </div>
