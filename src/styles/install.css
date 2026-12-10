@@ -1,0 +1,373 @@
+.install-page {
+  padding-bottom: 1rem;
+}
+
+.kicker {
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.install-hero {
+  max-width: 40rem;
+  margin: 0 auto 2rem;
+  text-align: center;
+}
+
+.install-hero h1 {
+  margin: 0 0 0.6rem;
+  font-size: clamp(2.4rem, 5vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.install-hero .lede {
+  margin: 0;
+}
+
+.install-section {
+  margin-top: clamp(3rem, 7vw, 5rem);
+}
+
+.install-section:first-of-type {
+  margin-top: 0;
+}
+
+.section-head {
+  max-width: 40rem;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+}
+
+.section-head h2 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  letter-spacing: -0.04em;
+}
+
+.section-head p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.section-head a {
+  margin-left: 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.85em;
+}
+
+/* ---------- Cards ---------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--rule-strong);
+    box-shadow: var(--shadow);
+    transform: translateY(-2px);
+  }
+}
+
+.card-hero {
+  padding: 1.5rem;
+  box-shadow: var(--shadow);
+}
+
+.card-hero .command {
+  border-color: var(--rule-strong);
+  background: var(--code-bg);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.card h2,
+.card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.card-hero h2,
+.card-hero h3 {
+  font-size: 1.2rem;
+}
+
+.card .command {
+  width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  margin-top: auto;
+}
+
+.card .command code {
+  flex: 1;
+  overflow: visible;
+  padding: 0.7rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--carbon-yellow);
+  color: #0c0d0c;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tags li {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.tags-mono li {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.card-grid,
+.skill-grid,
+.tool-grid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.card-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.skill-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0 0 1rem;
+}
+
+.tool-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card-compact {
+  padding: 1rem;
+  gap: 0.6rem;
+}
+
+.card-compact h3 {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+
+.skill {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.skill-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.skill h3 code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.95rem;
+}
+
+.skill p {
+  margin: 0.15rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.skills-card .agent-list {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+
+/* ---------- Package manager / agent tabs (Base UI Tabs) ---------- */
+
+.pm-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
+.pm-list {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  gap: 0.2rem;
+  padding: 0.3rem;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.pm-tab {
+  height: 2rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-faint);
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.agent-list .pm-tab {
+  font-family: var(--font);
+  font-size: 0.84rem;
+}
+
+.pm-tab:hover,
+.pm-tab[data-active] {
+  color: var(--ink);
+}
+
+.pm-indicator {
+  position: absolute;
+  top: var(--active-tab-top);
+  left: var(--active-tab-left);
+  z-index: -1;
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    top 240ms var(--ease-out),
+    left 240ms var(--ease-out),
+    width 240ms var(--ease-out);
+}
+
+.pm-panel {
+  outline: 0;
+}
+
+.pm-panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+/* Cards rise in when a tab's panel mounts, staggered by --d. */
+.pm-panel > .card,
+.pm-panel .card-grid > .card,
+.skills-card .pm-panel .command {
+  animation: rise 420ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ---------- Requirements ---------- */
+
+.req-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.req {
+  gap: 0.15rem;
+  padding: 1rem;
+}
+
+.req-version {
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.req-name {
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+
+.req-scope {
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.install-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: clamp(3rem, 7vw, 5rem);
+}
+
+@media (max-width: 960px) {
+  .req-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tool-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .card-grid,
+  .skill-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .req-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card-hero {
+    padding: 1.1rem;
+  }
+}

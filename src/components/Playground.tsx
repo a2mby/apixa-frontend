@@ -1,16 +1,24 @@
+import { Select } from "@base-ui/react/select";
+import { Tabs } from "@base-ui/react/tabs";
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import type { ExampleMeta } from "../../examples/catalog";
 import {
   frameDocument,
+  isClipped,
   parsePlaygroundMessage,
   rewriteApixaImports,
   type PlaygroundMessage,
 } from "../playground/messages";
 import { useDarkTheme } from "../playground/use-theme";
 import { release } from "../release";
+import { siteUrl } from "../site-url";
+import { exampleProject } from "../playground/project";
+import { decodeCode, projectZip, SHARE_PARAM, shareUrl } from "../playground/share";
 
 const RUNTIME = "/runtime/apixa.js";
+const VALIDATION_RUNTIME = "/runtime/apixa-validation.js";
 
 interface Props {
   examples: ExampleMeta[];
@@ -21,6 +29,7 @@ interface Props {
 type EditorModule = {
   View: typeof import("@uiw/react-codemirror").default;
   javascript: typeof import("@codemirror/lang-javascript").javascript;
+  label: import("@uiw/react-codemirror").Extension;
 };
 
 export default function Playground({ examples, sources, initialId }: Props) {
@@ -33,13 +42,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [output, setOutput] = useState<PlaygroundMessage | null>(null);
   const [running, setRunning] = useState(false);
-  const [sandpackCode, setSandpackCode] = useState<string | null>(null);
-  const [bundle, setBundle] = useState<string | null>(null);
-  const [SandpackView, setSandpackView] = useState<
-    typeof import("@codesandbox/sandpack-react").Sandpack | null
-  >(null);
   const [editor, setEditor] = useState<EditorModule | null>(null);
   const [narrow, setNarrow] = useState(false);
+  const [tab, setTab] = useState("result");
+  const [mod, setMod] = useState("⌘");
+  const [duration, setDuration] = useState<number | null>(null);
+  const started = useRef(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const runId = useRef(0);
   const timeout = useRef<number | null>(null);
@@ -52,15 +60,39 @@ export default function Playground({ examples, sources, initialId }: Props) {
   }
   const reduce = useReducedMotion();
   const dark = useDarkTheme();
-  const [copied, setCopied] = useState(false);
+  const items = runnable.map((example) => ({ value: example.id, label: example.title }));
+  const runLatest = useRef<() => void>(() => {});
+
+  // A shared link carries edited code for one example. It runs only when the visitor presses Run.
+  const pendingShare = useRef<{ id: string; code: string } | null>(null);
+  useEffect(() => {
+    const shared = new URLSearchParams(window.location.search).get(SHARE_PARAM);
+    if (!shared) return;
+    const decoded = decodeCode(shared);
+    if (decoded === null) {
+      toast.error("This share link is damaged", { description: "Showing the original example instead." });
+      return;
+    }
+    const id = window.location.hash.slice(1) || (runnable[0]?.id ?? "");
+    pendingShare.current = { id, code: decoded };
+    toast("Opened a shared version", { description: "Reset restores the original example." });
+    // Only the first load reads the link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     cancelRun();
     setRunning(false);
-    setCode(original);
+    const share = pendingShare.current;
+    if (share && share.id === selected?.id) {
+      pendingShare.current = null;
+      setCode(share.code);
+    } else {
+      setCode(original);
+    }
     setOutput(null);
-    setSandpackCode(null);
-    setBundle(null);
+    // `selected` changes together with `original`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [original]);
 
   useEffect(() => {
@@ -80,6 +112,10 @@ export default function Playground({ examples, sources, initialId }: Props) {
   useEffect(() => () => cancelRun(), []);
 
   useEffect(() => {
+    if (!/Mac|iPhone|iPad/.test(navigator.platform)) setMod("Ctrl");
+  }, []);
+
+  useEffect(() => {
     const query = window.matchMedia("(max-width: 800px)");
     const apply = () => setNarrow(query.matches);
     apply();
@@ -92,7 +128,13 @@ export default function Playground({ examples, sources, initialId }: Props) {
     let cancel = false;
     void Promise.all([import("@uiw/react-codemirror"), import("@codemirror/lang-javascript")]).then(
       ([view, lang]) => {
-        if (!cancel) setEditor({ View: view.default, javascript: lang.javascript });
+        if (!cancel)
+          setEditor({
+            View: view.default,
+            javascript: lang.javascript,
+            // The textbox CodeMirror renders is the element screen readers land on.
+            label: view.EditorView.contentAttributes.of({ "aria-label": "Example editor" }),
+          });
       },
     );
     return () => {
@@ -109,11 +151,23 @@ export default function Playground({ examples, sources, initialId }: Props) {
       const message = parsePlaygroundMessage(event.data, id);
       if (!message) return;
       cancelRun();
+      setDuration(Math.round(performance.now() - started.current));
       setOutput(message);
       setRunning(false);
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        runLatest.current();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const height = expanded ? "70vh" : "320px";
@@ -129,10 +183,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
     cancelRun();
     const id = ++runId.current;
     activeRun.current = id;
+    started.current = performance.now();
     setRunning(true);
+    setDuration(null);
     setOutput(null);
     try {
-      const response = await fetch(RUNTIME);
+      const response = await fetch(siteUrl(RUNTIME));
       if (!response.ok) throw new Error(`The apixa ${release.version} bundle did not load.`);
       const { transform } = await import("sucrase");
       const js = transform(rewriteApixaImports(code), {
@@ -166,133 +222,288 @@ export default function Playground({ examples, sources, initialId }: Props) {
     }
   }
 
-  async function openSandpack() {
+  async function share() {
     if (!selected) return;
-    const loaded = await import("@codesandbox/sandpack-react");
-    setSandpackView(() => loaded.Sandpack);
-    const response = await fetch(RUNTIME);
-    if (!response.ok) {
-      setOutput({
-        source: "apixa-playground",
-        id: runId.current,
-        ok: false,
-        error: "The browser bundle could not be loaded for Sandpack.",
+    const link = shareUrl(window.location, selected.id, code);
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Link copied", {
+        description: edited ? "It opens this example with your edits." : "It opens this example.",
       });
-      return;
+    } catch {
+      window.prompt("Copy this link", link);
     }
-    setBundle(await response.text());
-    setSandpackCode(
-      code
-        .replaceAll('from "apixa/validation"', 'from "./validation.js"')
-        .replaceAll('from "apixa"', 'from "./runtime.js"'),
-    );
   }
+
+  function download() {
+    if (!selected) return;
+    const project = exampleProject(code, selected.id);
+    const zip = projectZip(project);
+    const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: "application/zip" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${project.name}.zip`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    toast.success(`${project.name}.zip downloaded`, { description: "Run npm install, then npm start." });
+  }
+
+  runLatest.current = () => {
+    if (selected && !running) void run();
+  };
+
+  const edited = code !== original;
+  const operationCount = output?.ok && Array.isArray(output.operations) ? output.operations.length : null;
+  const logCount = output?.logs?.length ?? 0;
+
+  const statusState = running ? "running" : !output ? "idle" : output.ok ? "ok" : "fail";
 
   return (
     <div>
-      <div className="controls">
-        <p className="runtime-version">
-          Runs <code>{release.spec}</code>
-        </p>
-        <label>
-          Example
-          <select
-            value={selected?.id ?? ""}
-            onChange={(event) => {
+      <div className="toolbar">
+        <div className="select-field">
+          <Select.Root
+            items={items}
+            value={selected?.id ?? null}
+            onValueChange={(value) => {
+              if (typeof value !== "string") return;
               cancelRun();
               setRunning(false);
-              setExampleId(event.target.value);
+              setExampleId(value);
+              history.replaceState(null, "", `${window.location.pathname}#${value}`);
             }}
           >
-            {runnable.map((example) => (
-              <option key={example.id} value={example.id}>
-                {example.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="button" type="button" onClick={() => void run()} disabled={!selected || running}>
-          Run
-        </button>
-        <button className="button-secondary" type="button" onClick={() => {
-          cancelRun();
-          setRunning(false);
-          setOutput(null);
-          setCode(original);
-        }}>
-          Reset
-        </button>
-        <button
-          className="button-secondary"
-          type="button"
-          onClick={() => {
-            void copy(code).then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1600);
-            });
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-        <button
-          className="button-secondary"
-          type="button"
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded ? "Shrink editor" : "Expand editor"}
-        </button>
-        <button className="button-secondary" type="button" onClick={() => void openSandpack()}>
-          Run in Sandpack
-        </button>
+            <Select.Label className="select-label">Example</Select.Label>
+            <Select.Trigger className="select-trigger" aria-label="Example">
+              <Select.Value />
+              <Select.Icon>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M11 10H5l3 3.5zm0-4H5l3-3.5z" />
+                </svg>
+              </Select.Icon>
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Positioner className="select-positioner" sideOffset={6}>
+                <Select.Popup className="select-popup">
+                  <Select.List>
+                    {runnable.map((example) => (
+                      <Select.Item key={example.id} value={example.id} className="select-item">
+                        <Select.ItemIndicator className="select-item-indicator">
+                          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                            <path d="m3 8.5 3.5 3.5L13 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </Select.ItemIndicator>
+                        <Select.ItemText className="select-item-text">{example.title}</Select.ItemText>
+                      </Select.Item>
+                    ))}
+                  </Select.List>
+                </Select.Popup>
+              </Select.Positioner>
+            </Select.Portal>
+          </Select.Root>
+        </div>
+        <div className="toolbar-group">
+          <button
+            className="button"
+            type="button"
+            onClick={() => void run()}
+            disabled={!selected || running}
+            title={`Run (${mod}↵)`}
+          >
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+              <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.9-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5Z" />
+            </svg>
+            Run
+          </button>
+        </div>
+        <div className="toolbar-group">
+          <button
+            className="button-ghost"
+            type="button"
+            disabled={!edited && !output}
+            onClick={() => {
+              cancelRun();
+              setRunning(false);
+              setOutput(null);
+              setCode(original);
+              toast("Example reset", { description: selected?.title });
+            }}
+          >
+            Reset
+          </button>
+          <button
+            className="button-ghost"
+            type="button"
+            onClick={() => {
+              void copy(code).then(
+                () => toast.success("Code copied to clipboard"),
+                () => toast.error("Could not reach the clipboard"),
+              );
+            }}
+          >
+            Copy
+          </button>
+          <button
+            className="button-ghost expand-toggle"
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "Shrink editor" : "Expand editor"}
+          </button>
+        </div>
+        <span className="spacer" />
+        <div className="toolbar-group">
+          <button className="button-ghost" type="button" onClick={() => void share()} disabled={!selected}>
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none">
+              <path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.9.9M9.5 6.5a3 3 0 0 0-4.2 0L3 8.8A3 3 0 0 0 7.2 13l.9-.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            Share link
+          </button>
+          <button
+            className="button-ghost"
+            type="button"
+            onClick={download}
+            disabled={!selected}
+            aria-label={`Download this example as a project for ${release.spec}`}
+          >
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none">
+              <path d="M8 2.5v8m0 0-3-3m3 3 3-3M3 13.5h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Download
+          </button>
+        </div>
       </div>
-      <p>{selected?.description}</p>
-      <div className="playground">
-        {narrow || !editor ? (
-          <textarea
-            className="editor"
-            aria-label="Example editor"
-            value={code}
-            spellCheck={false}
-            style={{ minHeight: height }}
-            onChange={(event) => setCode(event.target.value)}
-          />
-        ) : (
-          <editor.View
-            value={code}
-            height={height}
-            theme={dark ? "dark" : "light"}
-            extensions={[editor.javascript({ typescript: true })]}
-            onChange={setCode}
-            aria-label="Example editor"
-          />
-        )}
+      <div className="example-meta-row">
+        {selected?.category ? <span className="example-category">{selected.category}</span> : null}
+        <p className="example-description">{selected?.description}</p>
+      </div>
+      <div className="playground" style={{ "--editor-h": height } as CSSProperties}>
+        <div className="panel">
+          <div className="panel-head">
+            <span className="file">{selected?.file ?? "example.ts"}</span>
+            {edited ? (
+              <span className="edited" title="Changed from the original example">
+                Edited
+              </span>
+            ) : null}
+            <span className="runtime-version">
+              Runs <code>{release.spec}</code>
+            </span>
+          </div>
+          {narrow || !editor ? (
+            <textarea
+              className="editor"
+              aria-label="Example editor"
+              value={code}
+              spellCheck={false}
+              style={{ minHeight: height }}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          ) : (
+            <editor.View
+              value={code}
+              height={height}
+              theme={dark ? "dark" : "light"}
+              extensions={[editor.javascript({ typescript: true }), editor.label]}
+              onChange={setCode}
+              aria-label="Example editor"
+            />
+          )}
+        </div>
         <motion.div
-          className="output"
-          initial={false}
-          animate={reduce ? undefined : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: "easeOut" }}
+          className="panel output"
+          key={output ? `run-${output.id}` : "idle"}
+          initial={reduce || !output ? false : { opacity: 0.6, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
         >
-          <h2>Output</h2>
-          <p>
-            Status: <span id="run-status">{status}</span>
-          </p>
-          {output?.error ? <p className="error">{output.error}</p> : null}
-          <h3>Result</h3>
-          <pre id="run-result">{output?.ok ? format(output.result) : "—"}</pre>
-          <h3>Operations</h3>
-          <pre id="run-operations">
-            {output?.ok && output.operations ? format(output.operations) : "—"}
-          </pre>
-          <h3>Request trace</h3>
-          <pre id="run-trace">
-            {output?.ok
-              ? output.trace
-                ? format(output.trace)
-                : "This example did not record a transport. Inline mocks do not send HTTP."
-              : "—"}
-          </pre>
-          <h3>Console</h3>
-          <pre>{output?.logs?.join("\n") || "—"}</pre>
+          <div className="panel-head">
+            <h2>Output</h2>
+            <span className="status" data-state={statusState}>
+              <span className="visually-hidden">Status: </span>
+              <span id="run-status">{status}</span>
+              {duration !== null && output ? <span className="duration">{duration} ms</span> : null}
+            </span>
+          </div>
+          <Tabs.Root className="output-tabs" value={tab} onValueChange={(value) => setTab(String(value))}>
+            <Tabs.List className="output-tab-list" aria-label="Output">
+              <Tabs.Tab value="result" className="output-tab">
+                Result
+              </Tabs.Tab>
+              <Tabs.Tab value="operations" className="output-tab">
+                <span className="tab-long">Operations</span>
+                <span className="tab-short">Ops</span>
+                {operationCount !== null ? <span className="tab-count">{operationCount}</span> : null}
+              </Tabs.Tab>
+              <Tabs.Tab value="trace" className="output-tab">
+                Trace
+              </Tabs.Tab>
+              <Tabs.Tab value="console" className="output-tab">
+                Console
+                {logCount > 0 ? <span className="tab-count">{output?.logTotal ?? logCount}</span> : null}
+              </Tabs.Tab>
+              <Tabs.Indicator className="output-tab-indicator" renderBeforeHydration />
+            </Tabs.List>
+            <div className="output-body">
+              <Tabs.Panel value="result" keepMounted className="output-panel">
+                {output?.ok ? (
+                  <pre id="run-result">{format(output.result)}</pre>
+                ) : output?.error ? (
+                  <>
+                    <pre id="run-result" hidden>
+                      —
+                    </pre>
+                    <pre className="error" role="alert">
+                      {output.error}
+                    </pre>
+                  </>
+                ) : (
+                  <div className="output-empty">
+                    <pre id="run-result" hidden>
+                      —
+                    </pre>
+                    {running ? (
+                      <p>Running {selected?.file}…</p>
+                    ) : (
+                      <p>
+                        Press <strong>Run</strong>
+                        <span className="kbd-hint">
+                          {" "}
+                          or <kbd>{mod}</kbd>
+                          <kbd>↵</kbd>
+                        </span>{" "}
+                        to execute this example.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Tabs.Panel>
+              <Tabs.Panel value="operations" keepMounted className="output-panel">
+                <pre id="run-operations">
+                  {output?.ok && output.operations ? format(output.operations) : "—"}
+                </pre>
+              </Tabs.Panel>
+              <Tabs.Panel value="trace" keepMounted className="output-panel">
+                <pre id="run-trace">
+                  {output?.ok
+                    ? output.trace
+                      ? format(output.trace)
+                      : "This example did not record a transport. Inline mocks do not send HTTP."
+                    : "—"}
+                </pre>
+              </Tabs.Panel>
+              <Tabs.Panel value="console" keepMounted className="output-panel">
+                <pre>{output?.logs?.join("\n") || (output ? "Nothing was logged." : "—")}</pre>
+                {output?.logs && output.logTotal && output.logTotal > output.logs.length ? (
+                  <p className="output-note">
+                    Showing the first {output.logs.length} of {new Intl.NumberFormat().format(output.logTotal)} lines.
+                  </p>
+                ) : null}
+              </Tabs.Panel>
+            </div>
+          </Tabs.Root>
         </motion.div>
       </div>
       <iframe
@@ -302,32 +513,18 @@ export default function Playground({ examples, sources, initialId }: Props) {
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
       />
-      {sandpackCode && bundle && SandpackView ? (
-        <div className="section">
-          <h2>Sandpack</h2>
-          <p>
-            Sandpack sends this copy to the CodeSandbox bundler. That is a separate site, not the
-            isolated runner above. The import is pointed at the same {release.spec} bundle the runner
-            uses.
-          </p>
-          <SandpackView
-            template="vanilla-ts"
-            theme={dark ? "dark" : "light"}
-            files={{
-              "/index.ts": sandpackCode,
-              "/runtime.js": bundle,
-            }}
-            options={{ editorHeight: 360, showConsole: true, autorun: true }}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
 
 function format(value: unknown) {
+  if (value === undefined) return "undefined";
+  if (isClipped(value)) {
+    const number = new Intl.NumberFormat();
+    return `${value.text}\n…\n\nClipped: showing ${number.format(value.text.length)} of ${number.format(value.length)} characters.`;
+  }
   try {
-    return JSON.stringify(value, null, 2);
+    return JSON.stringify(value, (_key, item: unknown) => (typeof item === "bigint" ? `${item}n` : item), 2);
   } catch {
     return String(value);
   }

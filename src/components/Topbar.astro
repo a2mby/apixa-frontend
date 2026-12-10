@@ -1,0 +1,142 @@
+---
+import { examples } from "../../examples/catalog";
+import sidebar from "../generated/sidebar.json";
+import { release } from "../release";
+import PortalChrome, { type CommandGroup } from "./PortalChrome";
+
+interface Props {
+  /** The current route, to mark the active link. */
+  current?: string;
+  /** Inside Starlight: no outer <header> (Starlight renders it) and a full-width row. */
+  docs?: boolean;
+}
+
+const { current, docs = false } = Astro.props;
+
+const links = [
+  ["/docs/", "Docs"],
+  ["/installation/", "Installation"],
+  ["/playground/", "Playground"],
+  ["/architecture/", "Architecture"],
+  ["/changelog/", "Changelog"],
+] as const;
+
+type SidebarEntry = { label: string; link?: string; items?: SidebarEntry[] };
+function flatten(entries: SidebarEntry[], trail: string[] = []): { label: string; href: string; hint?: string }[] {
+  return entries.flatMap((entry) => {
+    if (entry.items) return flatten(entry.items, [...trail, entry.label]);
+    return entry.link ? [{ label: entry.label, href: entry.link, hint: trail.at(-1) }] : [];
+  });
+}
+
+const groups: CommandGroup[] = [
+  {
+    heading: "Pages",
+    items: [
+      { label: "Home", href: "/" },
+      ...links.map(([href, label]) => ({ label, href })),
+      { label: "GitHub", href: release.repository, hint: "Source and issues" },
+    ],
+  },
+  { heading: "Docs", items: flatten(sidebar as SidebarEntry[]) },
+  {
+    heading: "Playground",
+    items: examples
+      .filter((example) => example.browser)
+      .map((example) => ({ label: example.title, href: `/playground/#${example.id}`, hint: example.category })),
+  },
+];
+
+const isActive = (href: string) =>
+  current === href || (href !== "/" && current?.startsWith(href) === true);
+const Wrapper = docs ? "div" : "header";
+---
+
+<Wrapper class:list={["topbar", { "topbar-docs": docs }]}>
+  <div class="topbar-inner">
+    <a class="brand" href="/" aria-label="Apixa home">
+      <svg class="brand-mark" aria-hidden="true" viewBox="0 0 2000 2000" width="24" height="24">
+        <rect width="2000" height="2000" rx="420" fill="#1b1f1c"></rect>
+        <path fill="#f7f8f6" d="M300 360h1000v170H470v960H300z"></path>
+        <rect x="530" y="592" width="938" height="1005" fill="#f7f8f6"></rect>
+        <path fill="#e3d56a" d="M1530 760h170v1027H700v-170h830z"></path>
+      </svg>
+      <span>Apixa</span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      {
+        links.map(([href, label]) => (
+          <a href={href} aria-current={isActive(href) ? "page" : undefined}>
+            {label}
+          </a>
+        ))
+      }
+    </nav>
+    <div class="topbar-tools">
+      {docs && <a class="version-pill" href="/docs/">Apixa {release.version}</a>}
+      <button class="search-trigger" type="button" data-open-command>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5"></circle>
+          <path d="m10.5 10.5 3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+        </svg>
+        <span class="search-label">Search</span>
+        <kbd aria-hidden="true">⌘K</kbd>
+      </button>
+      <a class="icon-button" href={release.repository} aria-label="GitHub repository" target="_blank" rel="noopener noreferrer">
+        <span class="github-icon" aria-hidden="true"></span>
+      </a>
+      <button class="icon-button" type="button" data-theme-toggle aria-label="Switch theme">
+        <svg class="icon-sun" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+        </svg>
+        <svg class="icon-moon" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+</Wrapper>
+<PortalChrome client:idle groups={groups} install={release.install} />
+
+<script is:inline>
+  document.querySelectorAll("[data-theme-toggle]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem("starlight-theme", next);
+        localStorage.setItem("apixa-theme", next);
+      } catch {}
+    }),
+  );
+  if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+    document.querySelectorAll(".search-trigger kbd").forEach((k) => (k.textContent = "Ctrl K"));
+  }
+  (() => {
+    const bar = document.querySelector("header.topbar");
+    if (!bar) return;
+    const onScroll = () => bar.toggleAttribute("data-scrolled", window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  })();
+  function openExternalInNewTab() {
+    document.querySelectorAll('a[href^="http"]').forEach((link) => {
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank") return;
+      let external = false;
+      try {
+        external = new URL(link.href).hostname !== location.hostname;
+      } catch {
+        external = false;
+      }
+      if (!external) return;
+      link.target = "_blank";
+      const rel = new Set(link.rel.split(/\s+/).filter(Boolean));
+      rel.add("noopener");
+      rel.add("noreferrer");
+      link.rel = [...rel].join(" ");
+    });
+  }
+  openExternalInNewTab();
+  document.addEventListener("DOMContentLoaded", openExternalInNewTab);
+</script>

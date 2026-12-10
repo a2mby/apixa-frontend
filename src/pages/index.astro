@@ -1,22 +1,71 @@
 ---
+import { Code } from "astro:components";
+import githubDarkDimmed from "shiki/themes/github-dark-dimmed.mjs";
+import githubLight from "shiki/themes/github-light.mjs";
+import CopyCommand from "../components/CopyCommand";
 import Portal from "../layouts/Portal.astro";
 import "../styles/home.css";
 import { release } from "../release";
 
-const operations = [
-  ["getAll()", "List", "GET /users"],
-  ["getById(id)", "One record", "GET /users/:id"],
-  ["create(body)", "Create", "POST /users"],
-  ["update(id, body)", "Replace", "PUT /users/:id"],
-  ["patch(id, body)", "Partial update", "PATCH /users/:id"],
-  ["delete(id)", "Delete", "DELETE /users/:id"],
-  ["count()", "Count", "GET /users/count"],
-  ["createMany(bodies)", "Create many", "POST /users/bulk"],
-  ["deleteMany(ids)", "Delete many", "DELETE /users/bulk"],
-  ["getMany(ids)", "Chosen by id", "GET /users, same path as getAll"],
-  ["exists(id)", "Boolean", "GET /users/:id, same path as getById"],
-  ["findFirst()", "One record or null", "GET /users, same path as getAll"],
-  ["getBy(field, value)", "Lookup by a field", "GET /users, same path as getAll"],
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+const operations: [call: string, result: string, method: Method, route: string, note?: string][] = [
+  ["getAll()", "List", "GET", "/users"],
+  ["getById(id)", "One record", "GET", "/users/:id"],
+  ["create(body)", "Create", "POST", "/users"],
+  ["update(id, body)", "Replace", "PUT", "/users/:id"],
+  ["patch(id, body)", "Partial update", "PATCH", "/users/:id"],
+  ["delete(id)", "Delete", "DELETE", "/users/:id"],
+  ["count()", "Count", "GET", "/users/count"],
+  ["createMany(bodies)", "Create many", "POST", "/users/bulk"],
+  ["deleteMany(ids)", "Delete many", "DELETE", "/users/bulk"],
+  ["getMany(ids)", "Chosen by id", "GET", "/users", "same path as getAll"],
+  ["exists(id)", "Boolean", "GET", "/users/:id", "same path as getById"],
+  ["findFirst()", "One record or null", "GET", "/users", "same path as getAll"],
+  ["getBy(field, value)", "Lookup by a field", "GET", "/users", "same path as getAll"],
+];
+
+const themes = { light: githubLight, dark: githubDarkDimmed };
+
+const definition = `import { defineApi } from "apixa";
+
+const api = defineApi({
+  baseURL: "https://api.example.com",
+  resources: {
+    users: { path: "/users" },
+  },
+});`;
+
+const calls = `const users = await api.users.getAll();
+const ada = await api.users.getById("123");
+
+await api.users.create({
+  name: "Ada",
+  email: "ada@example.com",
+});`;
+
+const custom = `getBySlug: {
+  method: "GET",
+  path: "/slug/:slug",
+}
+
+await api.posts.getBySlug({
+  params: { slug: "hello-world" },
+});`;
+
+const mock = `pets: {
+  path: "/pets",
+  mock: [{ id: "1", name: "Rex" }],
+}
+
+const pets = await api.pets.getAll();
+// → [{ id: "1", name: "Rex" }]`;
+
+const destinations = [
+  ["/installation/", "Installation", "Core, everything, or everything plus the agent skills in one command."],
+  ["/docs/", "Docs", `Read the guides for ${release.spec}.`],
+  ["/playground/", "Playground", "Run the real package in the browser."],
+  ["/architecture/", "Architecture", "The request pipeline, settings, and pagination."],
+  [release.repository, "GitHub", "Source, issues, and releases."],
 ];
 ---
 
@@ -28,147 +77,139 @@ const operations = [
   <div class="home">
     <section class="hero">
       <div class="hero-lead">
-        <h1>Define the resource once.</h1>
-        <p class="lede">
-          You keep rewriting request functions, URL construction, and response types for the same
-          kinds of records. Apixa takes one resource definition and gives you the typed client.
+        <a class="eyebrow" href="/changelog/" data-reveal>
+          <span class="eyebrow-tag">v{release.version}</span>
+          <span>Read the changelog</span>
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        </a>
+        <h1 data-reveal style="--d: 60ms">Define the resource once.</h1>
+        <p class="lede" data-reveal style="--d: 120ms">
+          You keep rewriting request functions, URL construction, and response types for the same kinds
+          of records. Apixa takes one resource definition and gives you the typed client.
         </p>
-        <div class="actions">
-          <a class="button" href="/docs/">Read the docs</a>
-          <a class="button-secondary" href="/playground/">Open the playground</a>
+        <div class="actions" data-reveal style="--d: 180ms">
+          <a class="button button-lg" href="/docs/">
+            Read the docs
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8h10m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </a>
+          <a class="button-secondary button-lg" href="/playground/">Open the playground</a>
         </div>
-        <p class="more-links">
-          <a href="/examples/">Examples</a>
-          <a href="/architecture/">Architecture</a>
-          <a href="https://github.com/a2mby/apixa" target="_blank" rel="noopener noreferrer"
-            >GitHub</a
-          >
-        </p>
-        <p class="install">
-          <code>{release.install}</code>
-        </p>
+        <div class="install" data-reveal style="--d: 240ms">
+          <CopyCommand client:visible command={release.install} />
+          <a class="install-more" href="/installation/">Full setup and agent skills</a>
+        </div>
       </div>
-      <div class="stage">
-        <div class="stack" id="api-sheets">
-          <article class="sheetlet" id="sheet-definition">
-            <h2>The definition</h2>
-            <pre>import &#123; defineApi &#125; from "apixa";
 
-const api = defineApi(&#123;
-  baseURL: "https://api.example.com",
-  resources: &#123;
-    users: &#123; path: "/users" &#125;,
-  &#125;,
-&#125;);</pre>
-            <p class="stamp">Apixa {release.version}</p>
-          </article>
-          <article class="sheetlet" id="sheet-resource">
-            <h2>The resource</h2>
-            <pre>users: &#123; path: "/users" &#125;</pre>
-            <p>The path is the only route you declare. The client methods come from it.</p>
-          </article>
-          <article class="sheetlet" id="sheet-calls">
-            <h2>The calls</h2>
-            <pre>await api.users.getAll();
-await api.users.getById("123");
-await api.users.create({`{`}
-  name: "Ada",
-  email: "ada@example.com",
-{`}`});</pre>
-          </article>
+      <div class="stage" data-reveal style="--d: 120ms">
+        <div class="carbon" aria-hidden="true"></div>
+        <div class="window" data-tabs>
+          <div class="window-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="tabs" role="tablist" aria-label="Example files">
+              <button type="button" role="tab" id="tab-api" aria-controls="panel-api" aria-selected="true">api.ts</button>
+              <button type="button" role="tab" id="tab-usage" aria-controls="panel-usage" aria-selected="false" tabindex="-1">usage.ts</button>
+            </div>
+            <span class="stamp">{release.spec}</span>
+          </div>
+          <div class="window-body">
+            <div role="tabpanel" id="panel-api" aria-labelledby="tab-api" tabindex="0">
+              <Code code={definition} lang="ts" themes={themes} defaultColor={false} />
+            </div>
+            <div role="tabpanel" id="panel-usage" aria-labelledby="tab-usage" tabindex="0" hidden>
+              <Code code={calls} lang="ts" themes={themes} defaultColor={false} />
+            </div>
+          </div>
+          <div class="window-foot">
+            <span class="ok-dot" aria-hidden="true"></span>
+            <span><code>users: {"{"} path: "/users" {"}"}</code> is the only route you declare.</span>
+          </div>
         </div>
-        <button class="button-secondary fan-control" type="button" id="fan-sheets" aria-expanded="false" aria-controls="api-sheets">
-          Show the copies
-        </button>
       </div>
     </section>
 
-    <section class="spread">
-      <h2>One path produces the client.</h2>
-      <p class="note">
-        These are the thirteen calls Apixa generates for <code>/users</code>. A matching path does
-        not mean the backend implements that route. Turn one off with
-        <code>operations: &#123; delete: false &#125;</code>.
-      </p>
-      <div class="calls">
-        <ol aria-label="Generated operations">
-          {
-            operations.map(([call, result, route]) => (
-              <li>
-                <code>{call}</code>
-                <span>
-                  {result}
-                  <span class="route">{route}</span>
-                </span>
-              </li>
-            ))
-          }
-        </ol>
+    <section class="block">
+      <header class="block-head" data-reveal>
+        <p class="kicker">Generated</p>
+        <h2>One path produces the client.</h2>
+        <p class="note">
+          These are the thirteen calls Apixa generates for <code>/users</code>. A matching path does
+          not mean the backend implements that route. Turn one off with
+          <code>operations: {"{"} delete: false {"}"}</code>.
+        </p>
+      </header>
+      <div class="ops" data-reveal style="--d: 80ms">
+        <table aria-label="Generated operations">
+          <thead>
+            <tr>
+              <th scope="col">Call</th>
+              <th scope="col">Method</th>
+              <th scope="col">Route</th>
+              <th scope="col">Returns</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              operations.map(([call, result, method, route, note]) => (
+                <tr>
+                  <td class="op-call"><code>{call}</code></td>
+                  <td><span class={`method method-${method.toLowerCase()}`}>{method}</span></td>
+                  <td class="op-route">
+                    <code>{route}</code>
+                    {note ? <span class="op-note">{note}</span> : null}
+                  </td>
+                  <td class="op-result">{result}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
       </div>
     </section>
 
     <div class="pair">
-      <section>
+      <section class="block" data-reveal>
+        <p class="kicker">Custom operations</p>
         <h2>A route the backend actually has.</h2>
         <p>
           Built-ins cover the common record calls. A route that is not one of them stays in the
           same resource, with its method and path declared beside the others.
         </p>
-        <div class="field" tabindex="0" aria-label="Custom operation example">
-          <pre><code>{`getBySlug: {
-  method: "GET",
-  path: "/slug/:slug",
-}
-
-await api.posts.getBySlug({
-  params: { slug: "hello-world" },
-});`}</code></pre>
+        <div class="code-card" tabindex="0" aria-label="Custom operation example">
+          <Code code={custom} lang="ts" themes={themes} defaultColor={false} />
         </div>
       </section>
-      <section>
+      <section class="block" data-reveal style="--d: 100ms">
+        <p class="kicker">Mocking</p>
         <h2>The same client, with records instead of the network.</h2>
         <p>
           Inline mock data is copied when the client is built. <code>getAll</code> reads those
           records. Nothing is sent to the host in <code>baseURL</code>.
         </p>
-        <div class="field" tabindex="0" aria-label="Mock example">
-          <pre><code>{`pets: {
-  path: "/pets",
-  mock: [{ id: "1", name: "Rex" }],
-}
-
-const pets = await api.pets.getAll();`}</code></pre>
+        <div class="code-card" tabindex="0" aria-label="Mock example">
+          <Code code={mock} lang="ts" themes={themes} defaultColor={false} />
         </div>
       </section>
     </div>
 
-    <section class="spread">
-      <h2>Where to go from here</h2>
-      <ul class="packet">
-        <li>
-          <a href="/docs/">Docs</a>
-          <span>Install and read <code>{release.spec}</code>.</span>
-        </li>
-        <li>
-          <a href="/playground/">Playground</a>
-          <span>Run the real package in the browser.</span>
-        </li>
-        <li>
-          <a href="/examples/">Examples</a>
-          <span>The same files the test suite executes.</span>
-        </li>
-        <li>
-          <a href="/architecture/">Architecture</a>
-          <span>The request pipeline, settings, and pagination.</span>
-        </li>
-        <li>
-          <a href="https://github.com/a2mby/apixa" target="_blank" rel="noopener noreferrer"
-            >GitHub</a
-          >
-          <span>Source, issues, and releases.</span>
-        </li>
+    <section class="block">
+      <header class="block-head" data-reveal>
+        <p class="kicker">Next</p>
+        <h2>Where to go from here</h2>
+      </header>
+      <ul class="packet" data-reveal style="--d: 80ms">
+        {
+          destinations.map(([href, label, text]) => (
+            <li>
+              <a href={href}>
+                <span class="packet-label">{label}</span>
+                <span class="packet-text">{text}</span>
+                <svg class="packet-arrow" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+            </li>
+          ))
+        }
       </ul>
-      <p class="install">
+      <p class="requirements">
         Node.js 22 or newer. Add <code>@tanstack/react-query</code> only when you import
         <code>apixa/react</code>.
       </p>
@@ -177,6 +218,6 @@ const pets = await api.pets.getAll();`}</code></pre>
 </Portal>
 
 <script>
-  import { mountSheets } from "../scripts/home-sheets";
-  mountSheets();
+  import { mountTabs } from "../scripts/home-tabs";
+  mountTabs();
 </script>
