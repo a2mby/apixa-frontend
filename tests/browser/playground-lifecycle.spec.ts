@@ -2,12 +2,13 @@ import { expect, test } from "@playwright/test";
 
 test("opens the requested example from a URL fragment", async ({ page }) => {
   await page.goto("/playground/#pagination-nav");
-  await expect(page.getByLabel("Version")).toHaveCount(0);
-  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("pagination-nav");
+  const example = page.getByRole("combobox", { name: "Example" });
+  await expect(page.getByRole("combobox", { name: "Version" })).toHaveCount(0);
+  await expect(example).toHaveValue("pagination-nav");
   await page.evaluate(() => {
     window.location.hash = "traced-get";
   });
-  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("traced-get");
+  await expect(example).toHaveValue("traced-get");
 });
 
 test("a successful run stays finished after its timeout window", async ({ page }) => {

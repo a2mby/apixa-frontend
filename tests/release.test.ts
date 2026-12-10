@@ -1,13 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertManifestShape,
   describeRelease,
+  ensureRelease,
+  inspectGitCache,
+  inspectInstalledPackage,
   lockedIntegrity,
   openSdkSource,
+  pinStamp,
+  registryDisagreement,
+  stampMatches,
+  verifyRelease,
 } from "../scripts/lib/release.mjs";
 import manifest from "../publish-manifest.json";
 
@@ -170,6 +177,63 @@ describe("pinned git source", () => {
     }
   });
 
+  it("reuses a complete cache without the remote and rebuilds an invalid one", async () => {
+    const { origin, releaseCommit } = sdkFixture();
+    const cache = mkdtempSync(path.join(tmpdir(), "apixa-cache-"));
+    const previous = process.env.APIXA_SDK_REPO;
+    process.env.APIXA_SDK_REPO = origin;
+    const pinned = structuredClone(manifest);
+    pinned.release.git.releaseCommit = releaseCommit;
+    pinned.release.git.commit = releaseCommit;
+    const gitDir = path.join(cache, ".cache/sdk.git");
+    try {
+      await openSdkSource({ websiteRoot: cache, manifest: pinned });
+      expect((await inspectGitCache(gitDir, [releaseCommit])).status).toBe("ready");
+
+      process.env.APIXA_SDK_REPO = path.join(cache, "missing-remote");
+      const cached = await openSdkSource({ websiteRoot: cache, manifest: pinned });
+      expect(cached.show(releaseCommit, "package.json")).toContain("1.0.0");
+
+      execFileSync("rm", [
+        "-rf",
+        path.join(gitDir, "config"),
+        path.join(gitDir, "objects"),
+        path.join(gitDir, "refs"),
+      ]);
+      writeFileSync(path.join(gitDir, "HEAD"), "not a git repository\n");
+      writeFileSync(path.join(gitDir, "junk"), "corrupt");
+      expect((await inspectGitCache(gitDir, [releaseCommit])).status).toBe("invalid");
+
+      process.env.APIXA_SDK_REPO = origin;
+      const repaired = await openSdkSource({ websiteRoot: cache, manifest: pinned });
+      expect(repaired.show(releaseCommit, "docs/guide.md")).toContain("# Guide");
+      expect((await inspectGitCache(gitDir, [releaseCommit])).status).toBe("ready");
+    } finally {
+      if (previous === undefined) delete process.env.APIXA_SDK_REPO;
+      else process.env.APIXA_SDK_REPO = previous;
+    }
+  });
+
+  it("fetches into an incomplete bare repository", async () => {
+    const { origin, releaseCommit } = sdkFixture();
+    const cache = mkdtempSync(path.join(tmpdir(), "apixa-cache-"));
+    const gitDir = path.join(cache, ".cache/sdk.git");
+    execFileSync("git", ["init", "--bare", "--quiet", gitDir]);
+    expect((await inspectGitCache(gitDir, [releaseCommit])).status).toBe("incomplete");
+    const previous = process.env.APIXA_SDK_REPO;
+    process.env.APIXA_SDK_REPO = origin;
+    try {
+      const pinned = structuredClone(manifest);
+      pinned.release.git.releaseCommit = releaseCommit;
+      pinned.release.git.commit = releaseCommit;
+      const source = await openSdkSource({ websiteRoot: cache, manifest: pinned });
+      expect(source.show(releaseCommit, "src/index.ts")).toContain("export const a = 1");
+    } finally {
+      if (previous === undefined) delete process.env.APIXA_SDK_REPO;
+      else process.env.APIXA_SDK_REPO = previous;
+    }
+  });
+
   it("refuses a SHA the remote does not have", async () => {
     const { origin } = sdkFixture();
     const cache = mkdtempSync(path.join(tmpdir(), "apixa-cache-"));
@@ -184,6 +248,111 @@ describe("pinned git source", () => {
       if (previous === undefined) delete process.env.APIXA_SDK_REPO;
       else process.env.APIXA_SDK_REPO = previous;
     }
+  });
+});
+
+describe("installed package artifacts", () => {
+  it("reports a missing, invalid, outdated, and incomplete install", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "apixa-install-"));
+    expect((await inspectInstalledPackage(dir, manifest)).status).toBe("missing");
+
+    const pkgRoot = path.join(dir, "node_modules", "apixa");
+    mkdirSync(pkgRoot, { recursive: true });
+    writeFileSync(path.join(pkgRoot, "package.json"), "{");
+    expect((await inspectInstalledPackage(dir, manifest)).status).toBe("invalid");
+
+    writeFileSync(path.join(pkgRoot, "package.json"), JSON.stringify({ version: "2.0.0" }));
+    expect((await inspectInstalledPackage(dir, manifest)).status).toBe("outdated");
+
+    writeFileSync(
+      path.join(pkgRoot, "package.json"),
+      JSON.stringify({ version: manifest.release.version }),
+    );
+    const incomplete = await inspectInstalledPackage(dir, manifest);
+    expect(incomplete.status).toBe("incomplete");
+    expect(incomplete.missing).toContain("dist/index.js");
+    expect(incomplete.missing).toContain("README.md");
+  });
+
+  it("accepts the package installed in this repository", async () => {
+    expect((await inspectInstalledPackage(root, manifest)).status).toBe("ready");
+  });
+});
+
+describe("registry and stamp", () => {
+  const dist = {
+    version: manifest.release.version,
+    integrity: manifest.release.npm.integrity,
+    shasum: manifest.release.npm.shasum,
+  };
+
+  it("accepts the pinned dist metadata and rejects a different tarball", () => {
+    expect(registryDisagreement(manifest, dist)).toEqual([]);
+    expect(registryDisagreement(manifest, { ...dist, integrity: "sha512-other" }).join("\n")).toMatch(/integrity/);
+    expect(registryDisagreement(manifest, { ...dist, version: "9.9.9" }).join("\n")).toMatch(/9\.9\.9/);
+    expect(registryDisagreement(manifest, { ...dist, shasum: "abc" }).join("\n")).toMatch(/shasum/);
+  });
+
+  it("treats a stamp from another pin as stale", () => {
+    expect(stampMatches(pinStamp(manifest), manifest)).toBe(true);
+    const stale = pinStamp(manifest);
+    stale.commit = "a".repeat(40);
+    expect(stampMatches(stale, manifest)).toBe(false);
+    expect(stampMatches(null, manifest)).toBe(false);
+  });
+});
+
+describe("verifyRelease disagreements", () => {
+  it("names a dependency, lockfile, install, and git revision that do not match the pin", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "apixa-pin-"));
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ devDependencies: { apixa: "1.0.0" } }),
+    );
+    writeFileSync(
+      path.join(dir, "pnpm-lock.yaml"),
+      "packages:\n\n  apixa@1.0.0:\n    resolution: {integrity: sha512-nope==}\n",
+    );
+    mkdirSync(path.join(dir, "node_modules", "apixa"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "node_modules/apixa/package.json"),
+      JSON.stringify({ version: "1.0.0" }),
+    );
+    writeFileSync(path.join(dir, "node_modules/apixa/README.md"), "other\n");
+    const sdk = {
+      show: (_commit: string, file: string) =>
+        file === "package.json" ? '{"version":"9.9.9"}' : "from-git\n",
+    };
+    let message = "";
+    try {
+      await verifyRelease({ websiteRoot: dir, manifest, sdk });
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/Release pin does not verify/);
+    expect(message).toContain("package.json depends on apixa@1.0.0");
+    expect(message).toContain("installed apixa is 1.0.0");
+    expect(message).toContain("pnpm-lock.yaml integrity");
+    expect(message).toContain("9.9.9");
+    expect(message).toContain("README.md");
+  });
+});
+
+describe("standalone resolution", () => {
+  it("reads the pin from this repository when the working directory is elsewhere", () => {
+    const modulePath = path.join(root, "scripts/lib/release.mjs");
+    const out = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { readManifest, describeRelease } from ${JSON.stringify(modulePath)};
+         const manifest = await readManifest(${JSON.stringify(root)});
+         process.stdout.write(describeRelease(manifest).spec);`,
+      ],
+      { cwd: tmpdir(), encoding: "utf8" },
+    );
+    expect(out).toBe(`apixa@${manifest.release.version}`);
   });
 });
 
@@ -203,5 +372,27 @@ describe("generated documentation", () => {
     expect(links.filter((link) => link.includes("/docs/next/"))).toEqual([]);
     expect(links.filter((link) => /\/blob\/main\//.test(link))).toEqual([]);
     expect(existsSync(path.join(generated, "docs/next"))).toBe(false);
+    expect(existsSync(path.join(root, "public/runtime/apixa.js"))).toBe(true);
+    expect(text("docs/index.md")).toContain(manifest.release.git.commit.slice(0, 7));
+    const reference = text("docs/reference/index.md");
+    expect(reference).toContain(`apixa@${version}`);
+    expect(reference).not.toContain("2.0.0");
   });
+});
+
+describe("release alignment", () => {
+  it("verifies the installed package, the registry, and the pinned commits together", async () => {
+    const stampPath = path.join(root, ".cache/sdk-pin.json");
+    mkdirSync(path.dirname(stampPath), { recursive: true });
+    const stale = pinStamp(manifest);
+    stale.integrity = "sha512-stale";
+    writeFileSync(stampPath, JSON.stringify(stale));
+    const sdk = await ensureRelease({ websiteRoot: root, manifest });
+    expect(JSON.parse(sdk.show(manifest.release.git.releaseCommit, "package.json")).version).toBe(
+      manifest.release.version,
+    );
+    expect(sdk.show(manifest.release.git.commit, "package.json")).toContain(manifest.release.version);
+    expect(stampMatches(JSON.parse(read(".cache/sdk-pin.json")), manifest)).toBe(true);
+    await ensureRelease({ websiteRoot: root, manifest });
+  }, 120_000);
 });

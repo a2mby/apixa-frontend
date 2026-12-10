@@ -3,12 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import ts from "typescript";
-import {
-  describeRelease,
-  openSdkSource,
-  readManifest,
-  verifyRelease,
-} from "./lib/release.mjs";
+import { describeRelease, ensureRelease, readManifest } from "./lib/release.mjs";
 
 // Every path below is inside this repository. The SDK arrives as the pinned npm package in
 // node_modules and as git objects fetched at the pinned commit; see scripts/lib/release.mjs.
@@ -24,8 +19,7 @@ const rewritten = [];
 const published = [];
 const guideTitles = new Map();
 
-const sdk = await openSdkSource({ websiteRoot, manifest });
-await verifyRelease({ websiteRoot, manifest, sdk });
+const sdk = await ensureRelease({ websiteRoot, manifest });
 await assertEveryGuideIsClassified();
 
 await rm(contentRoot, { recursive: true, force: true });
@@ -507,13 +501,4 @@ function clip(value, max = 1200) {
 
 function escapeCell(value) {
   return String(value).replaceAll("|", "\\|");
-}
-
-async function exists(file) {
-  try {
-    await stat(file);
-    return true;
-  } catch {
-    return false;
-  }
 }
