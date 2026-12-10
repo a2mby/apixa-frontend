@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
+import { frameDocument, parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
 import { stackBlitzProject } from "../src/playground/stackblitz-project";
 import { release } from "../src/release";
 
@@ -21,6 +22,44 @@ describe("playground messages", () => {
     const rewritten = rewriteApixaImports(`import { defineApi } from "apixa";\n`);
     expect(rewritten).toContain('from "apixa-runtime:"');
     expect(rewritten).not.toContain("http");
+  });
+
+  it("drops a late result addressed to an older run", () => {
+    const late = { source: "apixa-playground", id: 4, ok: true, result: "stale" };
+    expect(parsePlaygroundMessage(late, 5)).toBeNull();
+    expect(parsePlaygroundMessage({ ...late, id: 5 }, 5)?.result).toBe("stale");
+  });
+
+  it("rejects malformed results instead of rendering them", () => {
+    expect(parsePlaygroundMessage(null, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: "yes" }, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, logs: "nope" }, 1)).toBeNull();
+    expect(parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, error: 5 }, 1)).toBeNull();
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(() =>
+      parsePlaygroundMessage({ source: "apixa-playground", id: 1, ok: true, result: circular }, 1),
+    ).not.toThrow();
+  });
+
+  it("pins the run id into the frame and keeps the runner script closed", () => {
+    const document = frameDocument("runtime</script><script>alert(1)", "user</script>", 4);
+    expect(document).toContain("id: 4");
+    expect(document.split("</script>").length - 1).toBe(1);
+    expect(document).toContain("connect-src 'none'");
+    expect(document).not.toContain("allow-same-origin");
+  });
+});
+
+describe("playground frame", () => {
+  it("keeps the runner sandbox at allow-scripts only", () => {
+    const source = readFileSync(new URL("../src/components/Playground.tsx", import.meta.url), "utf8");
+    expect(source).toContain('sandbox="allow-scripts"');
+    expect(source).not.toContain("allow-same-origin");
+    expect(source).not.toContain("allow-popups");
+    expect(source).not.toContain("allow-top-navigation");
+    expect(source).not.toContain("allow-forms");
+    expect(source).not.toContain("allow-scripts allow-");
   });
 });
 

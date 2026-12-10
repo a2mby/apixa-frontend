@@ -18,6 +18,13 @@ test("home explains the product and links to the docs", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Read the docs" })).toBeVisible();
   await expect(page.getByText(release.install).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the playground" })).toBeVisible();
+  await expect(page.getByText("These are the thirteen calls")).toBeVisible();
+  await expect(
+    page.getByText("A matching path does not mean the backend implements that route."),
+  ).toBeVisible();
+  await expect(page.getByRole("list", { name: "Generated operations" }).getByRole("listitem")).toHaveCount(
+    13,
+  );
   const box = await page.locator("body").boundingBox();
   const width = page.viewportSize()?.width ?? 0;
   expect(box?.width ?? 0).toBeLessThanOrEqual(width + 1);
@@ -122,6 +129,52 @@ test("changelog and architecture are reachable", async ({ page }) => {
   await page.goto("/architecture/");
   await expect(page.getByRole("heading", { name: "Request lifecycle" })).toBeVisible();
   await expect(page.locator("#settings-result")).toContainText("1500", { timeout: 15_000 });
+});
+
+test("docs navigation reaches the API reference", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Read the docs" }).click();
+  await expect(page).toHaveURL(/\/docs\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.locator("main").getByRole("link", { name: "API reference" }).click();
+  await expect(page).toHaveURL(/\/docs\/reference\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "API reference" })).toBeVisible();
+});
+
+test("playground loads the runner", async ({ page }) => {
+  await page.goto("/playground/");
+  await expect(page.getByRole("heading", { level: 1, name: "Playground" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Example" })).toBeVisible();
+  const frame = page.locator('iframe[title="Example runner"]');
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+});
+
+test("homepage hero and primary links are visible at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Define the resource once." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the docs" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the playground" })).toBeVisible();
+  await expect(page.getByText(release.install).first()).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Docs" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Playground" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Examples" })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("unknown paths use the site 404 page", async ({ page }) => {
+  const response = await page.goto("/this-page-is-not-on-the-site/");
+  expect(response?.status()).toBe(404);
+  await expect(page).toHaveTitle("Page not found — Apixa");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("That page is not on this site.");
+  await page.locator("main").getByRole("link", { name: "docs", exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/$/);
 });
 
 test("pages have no serious accessibility violations", async ({ page }) => {
