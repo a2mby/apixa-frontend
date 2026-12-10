@@ -41,12 +41,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
   const [narrow, setNarrow] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const runId = useRef(0);
-  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeout = useRef<number | null>(null);
   const activeRun = useRef<number | null>(null);
 
   function cancelRun() {
     activeRun.current = null;
-    if (timeout.current !== null) clearTimeout(timeout.current);
+    if (timeout.current !== null) window.clearTimeout(timeout.current);
     timeout.current = null;
   }
   const reduce = useReducedMotion();
@@ -67,6 +67,8 @@ export default function Playground({ examples, sources, initialId }: Props) {
       const id = window.location.hash.slice(1);
       const match = examples.find((example) => example.browser && example.id === id);
       if (!match) return;
+      cancelRun();
+      setRunning(false);
       setChannel(match.channel);
       setExampleId(match.id);
     }
