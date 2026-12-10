@@ -45,7 +45,7 @@ npx skills add a2mby/apixa-skills@v0.1.0 --skill apixa-integration --skill apixa
 
 ## Manual copy
 
-Clone the repository, check out tag `v0.1.0`, and copy each skill directory into an agent path from the table. The folder name stays `apixa-integration` or `apixa-upgrade`, matching `name` in `SKILL.md`. Copy `SKILL.md` and `references/` together. An agent that only receives `SKILL.md` cannot open the references that file points at.
+The install doc at this tag clones the repository and copies the skill folders. That clone follows the default branch. Check out tag `v0.1.0` before copying so the folders match this release. The folder name stays `apixa-integration` or `apixa-upgrade`, matching `name` in `SKILL.md`. Copy `SKILL.md` and `references/` together. An agent that only receives `SKILL.md` cannot open the references that file points at.
 
 ```sh
 git clone https://github.com/a2mby/apixa-skills.git
@@ -59,7 +59,7 @@ Replace `.claude/skills` with the project path or the user path for the agent yo
 
 ## Agents
 
-| Agent | `--agent` | Project install | User install (`-g`) |
+| Agent | `-a` flag | Project install | User install (`-g`) |
 | --- | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `claude-code` | `.claude/skills/` | `~/.claude/skills/` |
 | [Codex](https://developers.openai.com/codex/skills) | `codex` | `.agents/skills/` | `~/.agents/skills/` |
