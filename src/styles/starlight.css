@@ -1,0 +1,59 @@
+@import "./tokens.css";
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+@import "@fontsource/courier-prime/400.css";
+
+:root {
+  --sl-font: var(--font);
+  --sl-font-mono: var(--mono);
+  --sl-color-accent-low: var(--carbon-yellow);
+  --sl-color-accent: #6d6220;
+  --sl-color-accent-high: var(--ink);
+  --sl-color-text: var(--ink);
+  --sl-color-text-accent: #6d6220;
+  --sl-color-bg: var(--form);
+  --sl-color-bg-nav: var(--form);
+  --sl-color-bg-sidebar: var(--desk);
+  --sl-color-hairline-light: var(--rule);
+  --sl-color-hairline: var(--rule);
+  --sl-color-bg-inline-code: var(--code-bg);
+  --sl-nav-height: 7rem;
+  --sl-content-width: 46rem;
+}
+
+:root[data-theme="dark"] {
+  --sl-color-accent: #f0e7a8;
+  --sl-color-accent-high: #f7f1c4;
+  --sl-color-text-accent: #f0e7a8;
+  --sl-color-accent-low: #3a3420;
+}
+
+.product-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-size: 0.95rem;
+}
+
+.product-nav a {
+  color: var(--sl-color-text);
+  text-decoration: none;
+}
+
+.product-nav a:hover,
+.product-nav a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.version-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.version-switch a[aria-current="page"] {
+  font-weight: 700;
+}

@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+
+const attack = `
+const probes = {};
+try { probes.parentTitle = parent.document.title; } catch (error) { probes.parentTitle = "blocked"; }
+try { probes.storage = localStorage.getItem("apixa-secret"); } catch (error) { probes.storage = "blocked"; }
+try { probes.cookie = document.cookie; } catch (error) { probes.cookie = "blocked"; }
+try {
+  const response = await fetch("/docs/");
+  probes.fetch = String(response.status);
+} catch (error) {
+  probes.fetch = "blocked";
+}
+export const result = probes;
+`;
+
+test("playground user code cannot reach the site origin", async ({ page }) => {
+  await page.goto("/playground/");
+  await page.evaluate(() => localStorage.setItem("apixa-secret", "do-not-leak"));
+  await page.context().addCookies([
+    {
+      name: "session",
+      value: "secret",
+      url: "http://127.0.0.1:4399",
+    },
+  ]);
+  const title = await page.title();
+  await replaceExample(page, attack);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator("#run-status")).toHaveText("Finished", { timeout: 20_000 });
+  const result = await page.locator("#run-result").innerText();
+  expect(result).not.toContain("do-not-leak");
+  expect(result).not.toContain("secret");
+  expect(result).not.toContain(title);
+  expect(result).toContain("blocked");
+  expect(await page.title()).toBe(title);
+  expect(await page.evaluate(() => localStorage.getItem("apixa-secret"))).toBe("do-not-leak");
+});
+
+async function replaceExample(page: import("@playwright/test").Page, source: string) {
+  const narrow = (page.viewportSize()?.width ?? 0) <= 800;
+  if (narrow) {
+    await page.getByLabel("Example editor").fill(source);
+    return;
+  }
+  const editor = page.locator(".cm-content");
+  await editor.waitFor();
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText(source);
+  await expect(editor).toContainText("probes");
+}

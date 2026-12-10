@@ -1,0 +1,32 @@
+---
+import Playground from "../../components/Playground";
+import { examples } from "../../../examples/catalog";
+import Portal from "../../layouts/Portal.astro";
+
+const raw = import.meta.glob("../../../examples/**/*.ts", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const sources: Record<string, string> = {};
+for (const example of examples) {
+  const match = Object.entries(raw).find(([key]) => key.endsWith(`/${example.file}`));
+  sources[example.file] = String(match?.[1] ?? "");
+}
+const initialId = Astro.url.hash.replace("#", "");
+---
+
+<Portal
+  title="Playground — Apixa"
+  description="Run Apixa examples in the browser against the real package bundle."
+  current="/playground/"
+>
+  <h1>Playground</h1>
+  <p class="lede">
+    Run executes this repository's bundle for Next, or the published 2.0.0 bundle for Stable. The
+    transport in the traced example records the request and returns JSON. It does not contact
+    api.example.com. Zod examples stay in the test suite because the validation bundle is separate
+    and is not selected here.
+  </p>
+  <Playground client:load examples={examples} sources={sources} initialId={initialId} />
+</Portal>

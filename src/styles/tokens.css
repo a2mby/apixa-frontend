@@ -1,0 +1,43 @@
+:root {
+  --desk: #d7ddd8;
+  --form: #f7f8f6;
+  --ink: #1a1f1c;
+  --ink-soft: #3c4740;
+  --rule: #c5cdc8;
+  --carbon-yellow: #e3d56a;
+  --carbon-pink: #e7b7c2;
+  --stamp: #9f2d2d;
+  --stamp-ink: #fff8f6;
+  --code-bg: #eef1ee;
+  --shadow: 0 16px 34px rgba(20, 24, 22, 0.12);
+  --font: "Atkinson Hyperlegible", "Avenir Next", "Segoe UI", sans-serif;
+  --mono: "Courier Prime", "Courier New", monospace;
+  --measure: 68ch;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --desk: #141816;
+  --form: #1c2420;
+  --ink: #e7f0ea;
+  --ink-soft: #c5d2cb;
+  --rule: #314038;
+  --carbon-yellow: #4a4524;
+  --carbon-pink: #4a3036;
+  --stamp: #ffb4ab;
+  --stamp-ink: #3b090b;
+  --code-bg: #121815;
+  --shadow: 0 16px 34px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+::selection {
+  background: #e3d56a;
+  color: #1a1f1c;
+}
+
+:root[data-theme="dark"] ::selection {
+  background: #f0e7a8;
+  color: #1a1f1c;
+}

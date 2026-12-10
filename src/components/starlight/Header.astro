@@ -1,0 +1,126 @@
+---
+import config from "virtual:starlight/user-config";
+import LanguageSelect from "virtual:starlight/components/LanguageSelect";
+import Search from "virtual:starlight/components/Search";
+import SiteTitle from "virtual:starlight/components/SiteTitle";
+import SocialIcons from "virtual:starlight/components/SocialIcons";
+import ThemeSelect from "virtual:starlight/components/ThemeSelect";
+
+const pathname = Astro.url.pathname;
+const onNext = pathname.startsWith("/docs/next");
+const stableHref = pathname.includes("/reference/") ? "/docs/reference/" : "/docs/";
+const nextHref = pathname.includes("/reference/") ? "/docs/next/reference/" : "/docs/next/";
+const shouldRenderSearch =
+  config.pagefind || config.components?.Search !== "@astrojs/starlight/components/Search.astro";
+
+const links = [
+  ["/", "Home"],
+  ["/docs/", "Docs"],
+  ["/playground/", "Playground"],
+  ["/examples/", "Examples"],
+  ["/architecture/", "Architecture"],
+  ["/changelog/", "Changelog"],
+];
+---
+
+<div class="header">
+  <div class="top">
+    <div class="title-wrapper sl-flex">
+      <SiteTitle />
+    </div>
+    <div class="sl-flex print:hidden">
+      {shouldRenderSearch && <Search />}
+    </div>
+    <div class="sl-flex print:hidden right-group">
+      <div class="sl-flex social-icons">
+        <SocialIcons />
+      </div>
+      <ThemeSelect />
+      <LanguageSelect />
+    </div>
+  </div>
+  <div class="product-nav">
+    {
+      links.map(([href, label]) => (
+        <a href={href} aria-current={pathname === href ? "page" : undefined}>
+          {label}
+        </a>
+      ))
+    }
+    <span class="version-switch">
+      <a href={stableHref} aria-current={!onNext && pathname.startsWith("/docs") ? "page" : undefined}>
+        Stable 2.0.0
+      </a>
+      <a href={nextHref} aria-current={onNext ? "page" : undefined}>
+        Next 3.0.0-rc.1
+      </a>
+    </span>
+  </div>
+</div>
+
+<script is:inline>
+  function syncSearchName() {
+    document.querySelectorAll("button[data-open-modal]").forEach((node) => {
+      if (!(node instanceof HTMLButtonElement)) return;
+      const shortcut = node.querySelector("kbd")?.textContent?.replace(/\s+/g, "").trim();
+      node.setAttribute("aria-label", shortcut ? `Search ${shortcut}` : "Search");
+    });
+  }
+  function openExternalInNewTab() {
+    document.querySelectorAll('a[href^="http"]').forEach((link) => {
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank") return;
+      let external = false;
+      try {
+        external = new URL(link.href).hostname !== location.hostname;
+      } catch {
+        external = false;
+      }
+      if (!external) return;
+      link.target = "_blank";
+      const rel = new Set(link.rel.split(/\s+/).filter(Boolean));
+      rel.add("noopener");
+      rel.add("noreferrer");
+      link.rel = [...rel].join(" ");
+    });
+  }
+  syncSearchName();
+  openExternalInNewTab();
+  document.addEventListener("DOMContentLoaded", () => {
+    syncSearchName();
+    openExternalInNewTab();
+  });
+  window.addEventListener("load", syncSearchName);
+</script>
+
+<style>
+  @layer starlight.core {
+    .header {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.35rem;
+      height: 100%;
+    }
+
+    .top {
+      display: flex;
+      gap: var(--sl-nav-gap);
+      justify-content: space-between;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .title-wrapper {
+      overflow: clip;
+      padding: 0.25rem;
+      margin: -0.25rem;
+      min-width: 0;
+    }
+
+    .right-group,
+    .social-icons {
+      gap: 1rem;
+      align-items: center;
+    }
+  }
+</style>

@@ -1,0 +1,45 @@
+{
+  "name": "@apixa/website",
+  "private": true,
+  "type": "module",
+  "description": "Apixa developer portal. Static Astro site. Does not publish.",
+  "scripts": {
+    "prepare:content": "node scripts/prepare.mjs",
+    "predev": "node scripts/prepare.mjs",
+    "dev": "astro dev",
+    "prebuild": "node scripts/prepare.mjs",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.examples.json && tsc --noEmit -p tsconfig.stable-examples.json",
+    "test": "vitest run",
+    "test:docs": "node scripts/verify-docs.mjs",
+    "test:browser": "playwright test",
+    "verify": "node scripts/prepare.mjs && pnpm typecheck && pnpm test && pnpm test:docs && pnpm build && pnpm test:browser"
+  },
+  "dependencies": {
+    "@astrojs/react": "^4.4.2",
+    "@astrojs/starlight": "^0.36.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codesandbox/sandpack-react": "^2.20.0",
+    "@fontsource/atkinson-hyperlegible": "^5.2.8",
+    "@fontsource/courier-prime": "^5.2.8",
+    "@stackblitz/sdk": "^1.11.0",
+    "astro": "^5.16.0",
+    "gsap": "^3.13.0",
+    "motion": "^12.23.12",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "sucrase": "^3.35.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.56.0",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "@uiw/codemirror-theme-basic": "^4.24.2",
+    "@uiw/react-codemirror": "^4.24.2",
+    "esbuild": "0.25.12",
+    "typescript": "^5.8.2",
+    "vitest": "^3.2.4"
+  }
+}

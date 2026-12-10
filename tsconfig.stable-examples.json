@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "apixa": [".cache/apixa-2.0.0/package/dist/index.d.ts"]
+    }
+  },
+  "include": ["examples/stable/**/*.ts"]
+}

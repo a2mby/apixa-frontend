@@ -1,0 +1,9 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["astro/client"]
+  },
+  "include": ["src/**/*", "examples/catalog.ts"],
+  "exclude": ["dist", ".astro", "src/content"]
+}

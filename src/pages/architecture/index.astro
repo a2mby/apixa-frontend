@@ -1,0 +1,18 @@
+---
+import ArchitectureExplorer from "../../components/ArchitectureExplorer";
+import Portal from "../../layouts/Portal.astro";
+---
+
+<Portal
+  title="Architecture — Apixa"
+  description="The Apixa request pipeline, settings resolution, mocking, and pagination, checked against the current source."
+  current="/architecture/"
+>
+  <h1>How a call runs</h1>
+  <p class="lede">
+    The steps match the request flow in the repository's architecture notes for this tree
+    (3.0.0-rc.1). Stable 2.0.0 is an older pipeline: it still has separate middleware lists and 16
+    built-ins. Do not read this page as the 2.0.0 contract.
+  </p>
+  <ArchitectureExplorer client:load />
+</Portal>

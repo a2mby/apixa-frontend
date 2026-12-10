@@ -1,0 +1,64 @@
+---
+import StackBlitzButton from "../../components/StackBlitzButton";
+import { examples } from "../../../examples/catalog";
+import Portal from "../../layouts/Portal.astro";
+
+const raw = import.meta.glob("../../../examples/**/*.ts", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+function sourceFor(file: string) {
+  const match = Object.entries(raw).find(([key]) => key.endsWith(`/${file}`));
+  return String(match?.[1] ?? "");
+}
+---
+
+<Portal
+  title="Examples — Apixa"
+  description="Verified Apixa examples. The same files are typechecked and executed by the website test suite."
+  current="/examples/"
+>
+  <h1>Examples</h1>
+  <p class="lede">
+    Each file in this list is the source used by the docs playground and by{" "}
+    <code>pnpm --filter @apixa/website test</code>. Browser examples also run from the playground.
+    The Zod example runs in Node only. React hooks are documented under Next and are not executed
+    here, because they need a React tree and TanStack Query.
+  </p>
+  <div class="example-list">
+    {
+      examples.map((example) => (
+        <article id={example.id}>
+          <h2>{example.title}</h2>
+          <p>{example.description}</p>
+          <p>
+            {example.category}. Apixa {example.apixaVersion}. {example.environment} execution.{" "}
+            {example.browser ? "Browser bundle available." : "Not bundled for the browser runner."}
+          </p>
+          <p>
+            Expected: {example.expects} <a href={example.related}>Related page</a>
+          </p>
+          <div class="field" tabindex="0" aria-label="Example source">
+            <pre>
+              <code>{sourceFor(example.file)}</code>
+            </pre>
+          </div>
+          <div class="actions">
+            {example.browser ? (
+              <a class="button" href={`/playground/#${example.id}`}>
+                Open in the playground
+              </a>
+            ) : null}
+            {example.channel === "stable" ? (
+              <StackBlitzButton client:load code={sourceFor(example.file)} />
+            ) : (
+              <p>StackBlitz installs from npm. 3.0.0-rc.1 is not published, so Next stays local.</p>
+            )}
+          </div>
+        </article>
+      ))
+    }
+  </div>
+</Portal>

@@ -1,0 +1,10 @@
+import { defineApi } from "apixa";
+
+const api = defineApi({
+  baseURL: "https://api.example.com",
+  resources: {
+    pets: { path: "/pets", mock: [{ id: "1", name: "Rex" }] },
+  },
+});
+
+export const result = await api.pets.getAll();

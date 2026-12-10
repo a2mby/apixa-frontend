@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "apixa": ["../src/index.ts"],
+      "apixa/validation": ["../src/validation.ts"],
+      "apixa/react": ["../src/react/index.ts"],
+      "@apixa/core": ["../packages/core/src/index.ts"],
+      "@apixa/mocking": ["../packages/mocking/src/index.ts"],
+      "@apixa/validation": ["../packages/validation/src/index.ts"],
+      "@apixa/react": ["../packages/react/src/index.ts"],
+      "@apixa/react/advanced": ["../packages/react/src/advanced.ts"],
+      "@apixa/internal-shared": ["../packages/internal/shared/src/index.ts"]
+    }
+  },
+  "include": ["examples/next/**/*.ts", "examples/next/**/*.tsx"]
+}
