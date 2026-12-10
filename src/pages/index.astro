@@ -6,6 +6,16 @@ import CopyCommand from "../components/CopyCommand";
 import Portal from "../layouts/Portal.astro";
 import "../styles/home.css";
 import { release } from "../release";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+// Media URLs carry a hash of the file, so replacing a video gives it a new URL. Without this a
+// browser can mix cached byte ranges of the old file with ranges of the new one, and seeking breaks.
+const media = (file: string) => {
+  const bytes = readFileSync(path.join(process.cwd(), "public/media", file));
+  return `/media/${file}?v=${createHash("sha256").update(bytes).digest("hex").slice(0, 10)}`;
+};
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 const operations: [call: string, result: string, method: Method, route: string, note?: string][] = [
@@ -160,11 +170,11 @@ const destinations = [
             preload="none"
             width="720"
             height="1280"
-            poster="/media/apixa-launch-poster.jpg"
+            poster={media("apixa-launch-poster.jpg")}
             aria-label="Apixa launch video, 40 seconds, starts muted, captions in the picture. It shows the same fetch() code written again and again, then one resource definition that produces 13 typed operations, file uploads, typed errors, mock data, a React hook, and the command npm install apixa."
           >
-            <source src="/media/apixa-launch.webm" type='video/webm; codecs="vp9"' />
-            <source src="/media/apixa-launch.mp4" type="video/mp4" />
+            <source src={media("apixa-launch.webm")} type='video/webm; codecs="vp9,opus"' />
+            <source src={media("apixa-launch.mp4")} type="video/mp4" />
           </video>
           <button type="button" class="launch-toggle" data-launch-toggle aria-label="Play the launch video" aria-pressed="false" hidden>
             <svg class="icon-play" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6.5 4v12l10-6Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>

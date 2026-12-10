@@ -98,10 +98,30 @@ export function mountLaunchVideo(): void {
     // Chapters: seek, start playing, and mark the chapter that is showing.
     const chapters = [...document.querySelectorAll<HTMLButtonElement>("[data-seek]")];
     const starts = chapters.map((button) => Number(button.dataset.seek));
+    // With preload="none" nothing is loaded until the first play, and a seek before the metadata
+    // arrives can be dropped, which restarts the video at 0:00. Hold the target until it can land.
+    let target: number | null = null;
+    const land = () => {
+      if (target === null || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+      video.currentTime = target;
+      target = null;
+    };
+    video.addEventListener("loadedmetadata", land);
+    // A failed load or decode resets the element. Reload once and return to where it was.
+    let recovered = false;
+    video.addEventListener("error", () => {
+      if (recovered) return;
+      recovered = true;
+      if (target === null) target = video.currentTime;
+      video.load();
+      if (wanted) play();
+    });
+
     for (const [index, button] of chapters.entries()) {
       button.disabled = false;
       button.addEventListener("click", () => {
-        video.currentTime = starts[index];
+        target = starts[index];
+        land();
         wanted = true;
         play();
         if (!visible) video.scrollIntoView({ block: "center", behavior: reduced.matches ? "auto" : "smooth" });
