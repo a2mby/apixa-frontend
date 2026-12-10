@@ -1,6 +1,7 @@
 ---
 import ArchitectureExplorer from "../../components/ArchitectureExplorer";
 import Portal from "../../layouts/Portal.astro";
+import { release } from "../../release";
 ---
 
 <Portal
@@ -10,9 +11,8 @@ import Portal from "../../layouts/Portal.astro";
 >
   <h1>How a call runs</h1>
   <p class="lede">
-    The steps match the request flow in the repository's architecture notes for this tree
-    (3.0.0-rc.1). Stable 2.0.0 is an older pipeline: it still has separate middleware lists and 16
-    built-ins. Do not read this page as the 2.0.0 contract.
+    The steps match the request flow in the repository's architecture notes, and the interactive
+    parts run the published <code>{release.spec}</code> bundle.
   </p>
   <ArchitectureExplorer client:load />
 </Portal>

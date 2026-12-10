@@ -8,6 +8,9 @@ import {
   type PlaygroundMessage,
 } from "../playground/messages";
 import { useDarkTheme } from "../playground/use-theme";
+import { release } from "../release";
+
+const RUNTIME = "/runtime/apixa.js";
 
 interface Props {
   examples: ExampleMeta[];
@@ -23,10 +26,8 @@ type EditorModule = {
 export default function Playground({ examples, sources, initialId }: Props) {
   const runnable = examples.filter((example) => example.browser);
   const starting = runnable.find((example) => example.id === initialId) ?? runnable[0];
-  const [channel, setChannel] = useState(starting?.channel ?? "next");
   const [exampleId, setExampleId] = useState(starting?.id ?? "");
-  const visible = runnable.filter((example) => example.channel === channel);
-  const selected = visible.find((example) => example.id === exampleId) ?? visible[0];
+  const selected = runnable.find((example) => example.id === exampleId) ?? runnable[0];
   const original = selected ? (sources[selected.file] ?? "") : "";
   const [code, setCode] = useState(original);
   const [expanded, setExpanded] = useState(false);
@@ -69,7 +70,6 @@ export default function Playground({ examples, sources, initialId }: Props) {
       if (!match) return;
       cancelRun();
       setRunning(false);
-      setChannel(match.channel);
       setExampleId(match.id);
     }
     selectHash();
@@ -131,11 +131,9 @@ export default function Playground({ examples, sources, initialId }: Props) {
     activeRun.current = id;
     setRunning(true);
     setOutput(null);
-    const runtime =
-      selected.channel === "next" ? "/runtime/apixa-next.js" : "/runtime/apixa-stable.js";
     try {
-      const response = await fetch(runtime);
-      if (!response.ok) throw new Error(`The ${selected.channel} bundle did not load.`);
+      const response = await fetch(RUNTIME);
+      if (!response.ok) throw new Error(`The apixa ${release.version} bundle did not load.`);
       const { transform } = await import("sucrase");
       const js = transform(rewriteApixaImports(code), {
         transforms: ["typescript"],
@@ -170,11 +168,9 @@ export default function Playground({ examples, sources, initialId }: Props) {
 
   async function openSandpack() {
     if (!selected) return;
-    const runtime =
-      selected.channel === "next" ? "/runtime/apixa-next.js" : "/runtime/apixa-stable.js";
     const loaded = await import("@codesandbox/sandpack-react");
     setSandpackView(() => loaded.Sandpack);
-    const response = await fetch(runtime);
+    const response = await fetch(RUNTIME);
     if (!response.ok) {
       setOutput({
         source: "apixa-playground",
@@ -195,31 +191,20 @@ export default function Playground({ examples, sources, initialId }: Props) {
   return (
     <div>
       <div className="controls">
+        <p className="runtime-version">
+          Runs <code>{release.spec}</code>
+        </p>
         <label>
-          Version
+          Example
           <select
-            value={channel}
+            value={selected?.id ?? ""}
             onChange={(event) => {
               cancelRun();
               setRunning(false);
-              const next = event.target.value as "next" | "stable";
-              setChannel(next);
-              const first = runnable.find((example) => example.channel === next);
-              setExampleId(first?.id ?? "");
+              setExampleId(event.target.value);
             }}
           >
-            <option value="next">Next 3.0.0-rc.1 (not on npm)</option>
-            <option value="stable">Stable 2.0.0</option>
-          </select>
-        </label>
-        <label>
-          Example
-          <select value={selected?.id ?? ""} onChange={(event) => {
-            cancelRun();
-            setRunning(false);
-            setExampleId(event.target.value);
-          }}>
-            {visible.map((example) => (
+            {runnable.map((example) => (
               <option key={example.id} value={example.id}>
                 {example.title}
               </option>
@@ -322,8 +307,8 @@ export default function Playground({ examples, sources, initialId }: Props) {
           <h2>Sandpack</h2>
           <p>
             Sandpack sends this copy to the CodeSandbox bundler. That is a separate site, not the
-            isolated runner above. The import is pointed at the same Apixa bundle because{" "}
-            <code>3.0.0-rc.1</code> is not an npm release the bundler can install.
+            isolated runner above. The import is pointed at the same {release.spec} bundle the runner
+            uses.
           </p>
           <SandpackView
             template="vanilla-ts"

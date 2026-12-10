@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
-import { stableStackBlitzProject } from "../src/playground/stackblitz-project";
+import { stackBlitzProject } from "../src/playground/stackblitz-project";
+import { release } from "../src/release";
 
 describe("playground messages", () => {
   it("accepts a matching result and drops a forged id", () => {
@@ -24,12 +25,29 @@ describe("playground messages", () => {
 });
 
 describe("StackBlitz project", () => {
-  it("pins the published Stable package and keeps the example source", () => {
-    const project = stableStackBlitzProject(`export const result = [{ id: "1", name: "Rex" }];\n`);
+  it("installs the pinned release from npm and keeps the example source", () => {
+    const project = stackBlitzProject(`export const result = [{ id: "1", name: "Rex" }];\n`);
     const manifest = JSON.parse(project.files["package.json"]);
-    expect(manifest.dependencies.apixa).toBe("2.0.0");
-    expect(manifest.dependencies.apixa).not.toBe("3.0.0-rc.1");
-    expect(project.files["index.ts"]).toContain('name: "Rex"');
+    expect(manifest.dependencies.apixa).toBe(release.version);
+    expect(manifest.dependencies.apixa).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(project.files["example.ts"]).toContain('name: "Rex"');
+    expect(project.files["index.ts"]).toContain("./example.ts");
     expect(project.template).toBe("node");
+  });
+
+  it("adds only the optional peers the example imports", () => {
+    const core = JSON.parse(
+      stackBlitzProject(`import { defineApi } from "apixa";\n`).files["package.json"],
+    );
+    expect(Object.keys(core.dependencies).sort()).toEqual(["apixa", "tsx"]);
+    const react = JSON.parse(
+      stackBlitzProject(`import { useResource } from "apixa/react";\n`).files["package.json"],
+    );
+    expect(react.dependencies).toHaveProperty("@tanstack/react-query");
+    expect(react.dependencies).toHaveProperty("react");
+    const zod = JSON.parse(
+      stackBlitzProject(`import { z } from "apixa/validation";\n`).files["package.json"],
+    );
+    expect(zod.dependencies).toHaveProperty("zod");
   });
 });

@@ -27,15 +27,27 @@ const routes = new Set(
 );
 
 const failures = [];
-for (const guide of manifest.nextGuides) {
+for (const guide of manifest.guides) {
   const route = `/${guide.slug}/`;
   if (!routes.has(route)) failures.push(`missing generated guide ${route}`);
 }
-for (const required of ["/docs/", "/docs/next/", "/docs/guide/", "/changelog/", "/migrations/"]) {
+for (const required of [
+  "/docs/",
+  "/docs/guide/",
+  "/docs/reference/",
+  "/changelog/",
+  "/migrations/",
+]) {
   if (!routes.has(required)) failures.push(`missing route ${required}`);
 }
 
-const bannedRoutes = ["/docs/guides/agents/", "/docs/audits/", "/docs/story/", "/manual-testing/"];
+const bannedRoutes = [
+  "/docs/guides/agents/",
+  "/docs/audits/",
+  "/docs/story/",
+  "/docs/next/",
+  "/manual-testing/",
+];
 for (const [file, body] of text) {
   for (const match of body.matchAll(/\[[^\]]*\]\((\/[^)]+)\)/g)) {
     const href = match[1].split("#")[0];

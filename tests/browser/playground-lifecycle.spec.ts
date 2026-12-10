@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 test("opens the requested example from a URL fragment", async ({ page }) => {
-  await page.goto("/playground/#stable-mock-pets");
-  await expect(page.getByLabel("Version")).toHaveValue("stable");
-  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("stable-mock-pets");
-  await page.evaluate(() => { window.location.hash = "traced-get"; });
-  await expect(page.getByLabel("Version")).toHaveValue("next");
-  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("traced-get");
+  await page.goto("/playground/#custom-operation");
+  await expect(page.getByRole("combobox")).toHaveValue("custom-operation");
+  await page.evaluate(() => {
+    window.location.hash = "traced-get";
+  });
+  await expect(page.getByRole("combobox")).toHaveValue("traced-get");
 });
 
 test("a successful run stays finished after its timeout window", async ({ page }) => {

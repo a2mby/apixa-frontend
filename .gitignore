@@ -7,3 +7,5 @@ playwright-report/
 src/content/docs/
 public/runtime/
 .DS_Store
+src/generated/
+CONTENT-REPORT.md

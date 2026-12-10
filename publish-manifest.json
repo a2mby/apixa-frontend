@@ -1,79 +1,88 @@
 {
-  "channels": {
-    "stable": {
-      "label": "2.0.0",
-      "npm": "apixa@2.0.0",
-      "kind": "published-non-prerelease"
+  "release": {
+    "version": "3.0.0",
+    "npm": {
+      "package": "apixa",
+      "integrity": "sha512-yTdToOBFmNlCIAmKwFjykbOe2neUPclLkHr/rUx/DHRqCRXi1YEc0LPu+ImDAqiiA+9SiTfJbrv7pNJnly/bew==",
+      "shasum": "f84111a0ec398a38e3603e247ce056e1ebf2a7ce"
     },
-    "next": {
-      "label": "3.0.0-rc.1",
-      "kind": "repository-working-tree"
+    "git": {
+      "repository": "https://github.com/a2mby/apixa.git",
+      "releaseCommit": "459e8b5d4db5870de93444daf1ae742f68478b51",
+      "commit": "459e8b5d4db5870de93444daf1ae742f68478b51",
+      "guidesRoot": "docs/guides/humans"
     }
   },
-  "nextGuides": [
+  "guides": [
     {
-      "source": "docs/guides/humans/getting-started/install-apixa.md",
-      "slug": "docs/next/getting-started/install",
+      "source": "getting-started/install-apixa.md",
+      "slug": "docs/getting-started/install",
       "section": "Getting started",
       "order": 1
     },
     {
-      "source": "docs/guides/humans/getting-started/define-your-first-api.md",
-      "slug": "docs/next/getting-started/define-your-first-api",
+      "source": "getting-started/define-your-first-api.md",
+      "slug": "docs/getting-started/define-your-first-api",
       "section": "Getting started",
       "order": 2
     },
     {
-      "source": "docs/guides/humans/getting-started/use-with-react.md",
-      "slug": "docs/next/getting-started/use-with-react",
+      "source": "getting-started/use-with-react.md",
+      "slug": "docs/getting-started/use-with-react",
       "section": "Getting started",
       "order": 3
     },
     {
-      "source": "docs/guides/humans/features/custom-operations.md",
-      "slug": "docs/next/features/custom-operations",
+      "source": "features/custom-operations.md",
+      "slug": "docs/features/custom-operations",
       "section": "Features",
       "order": 1
     },
     {
-      "source": "docs/guides/humans/features/schemas.md",
-      "slug": "docs/next/features/schemas",
+      "source": "features/schemas.md",
+      "slug": "docs/features/schemas",
       "section": "Features",
       "order": 2
     },
     {
-      "source": "docs/guides/humans/features/pagination.md",
-      "slug": "docs/next/features/pagination",
+      "source": "features/pagination.md",
+      "slug": "docs/features/pagination",
       "section": "Features",
       "order": 3
     },
     {
-      "source": "docs/guides/humans/features/errors.md",
-      "slug": "docs/next/features/errors",
+      "source": "features/errors.md",
+      "slug": "docs/features/errors",
       "section": "Features",
       "order": 4
     },
     {
-      "source": "docs/guides/humans/features/mocking.md",
-      "slug": "docs/next/features/mocking",
+      "source": "features/mocking.md",
+      "slug": "docs/features/mocking",
       "section": "Features",
       "order": 5
     },
     {
-      "source": "docs/guides/humans/features/production-file-handling.md",
-      "slug": "docs/next/features/files",
+      "source": "features/production-file-handling.md",
+      "slug": "docs/features/files",
       "section": "Features",
       "order": 6
     },
     {
-      "source": "docs/guides/humans/migrations/v2-to-v3.md",
-      "slug": "docs/next/migrations/v2-to-v3",
+      "source": "features/middleware.md",
+      "slug": "docs/features/middleware",
+      "section": "Features",
+      "order": 7
+    },
+    {
+      "source": "migrations/v2-to-v3.md",
+      "slug": "docs/migrations/v2-to-v3",
       "section": "Migrations",
       "order": 1
     },
     {
-      "source": "docs/guides/humans/migrations/adopt-apixa.md",
-      "slug": "docs/next/migrations/adopt-apixa",
+      "source": "migrations/adopt-apixa.md",
+      "slug": "docs/migrations/adopt-apixa",
       "section": "Migrations",
       "order": 2
     }
@@ -124,11 +133,11 @@
       "reason": "Agent checklists."
     },
     {
-      "path": "docs/guides/humans/contributing/",
+      "path": "contributing/ (inside guidesRoot)",
       "reason": "Maintainer tasks: publishing, local package installs, dataset catalog edits."
     },
     {
-      "path": "docs/guides/**/README.md",
+      "path": "**/README.md (inside guidesRoot)",
       "reason": "Folder indexes for people editing the repo. The site sidebar replaces them."
     },
     {
