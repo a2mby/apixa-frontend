@@ -21,7 +21,7 @@ export default function StackBlitzButton({ code }: Props) {
   }
 
   return (
-    <div>
+    <div className="stackblitz-open">
       <button className="button-secondary" type="button" onClick={open}>
         Open the {release.version} project in StackBlitz
       </button>
