@@ -263,6 +263,11 @@ textarea.editor {
   margin: 0.75rem 0;
 }
 
+.controls .runtime-version {
+  margin: 0;
+  align-self: center;
+}
+
 .controls select,
 .controls input {
   font: inherit;

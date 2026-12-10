@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test("opens the requested example from a URL fragment", async ({ page }) => {
-  await page.goto("/playground/#pagination-nav");
+  await page.goto("/playground/#custom-operation");
   const example = page.getByRole("combobox", { name: "Example" });
   await expect(page.getByRole("combobox", { name: "Version" })).toHaveCount(0);
-  await expect(example).toHaveValue("pagination-nav");
+  await expect(example).toHaveValue("custom-operation");
   await page.evaluate(() => {
     window.location.hash = "traced-get";
   });
