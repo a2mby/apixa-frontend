@@ -8,9 +8,9 @@
     },
     "git": {
       "repository": "https://github.com/a2mby/apixa.git",
-      "releaseCommit": "459e8b5d4db5870de93444daf1ae742f68478b51",
-      "commit": "459e8b5d4db5870de93444daf1ae742f68478b51",
-      "guidesRoot": "docs/guides/humans"
+      "releaseCommit": "007e4919ba4420a410e92d19e1089388273b2cef",
+      "commit": "c4f20015d7a4a168dacd6d3dc7389f6ead133d48",
+      "guidesRoot": "docs/guides"
     }
   },
   "guides": [
@@ -127,10 +127,6 @@
     {
       "path": "docs/audits/",
       "reason": "Point-in-time internal reviews."
-    },
-    {
-      "path": "docs/guides/agents/",
-      "reason": "Agent checklists."
     },
     {
       "path": "contributing/ (inside guidesRoot)",
