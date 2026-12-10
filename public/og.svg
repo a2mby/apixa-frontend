@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#d7ddd8"/>
-  <rect x="90" y="80" width="980" height="460" fill="#e7b7c2"/>
-  <rect x="70" y="64" width="980" height="460" fill="#e3d56a"/>
-  <rect x="48" y="48" width="980" height="460" fill="#f7f8f6"/>
-  <text x="96" y="220" fill="#1a1f1c" font-family="Georgia, serif" font-size="84">Apixa</text>
-  <text x="96" y="300" fill="#3c4740" font-family="Georgia, serif" font-size="36">Define the resource once.</text>
-  <text x="96" y="420" fill="#1a1f1c" font-family="Courier New, monospace" font-size="28">defineApi({ resources: { users: { path: "/users" } } })</text>
+  <rect width="1200" height="630" fill="#1b1f1c"/>
+  <g transform="translate(96 175) scale(0.14)">
+    <path fill="#f7f8f6" d="M300 360h1000v170H470v960H300z"/>
+    <rect x="530" y="592" width="938" height="1005" fill="#f7f8f6"/>
+    <path fill="#e3d56a" d="M1530 760h170v1027H700v-170h830z"/>
+  </g>
+  <text x="400" y="300" fill="#f7f8f6" font-family="Helvetica, Arial, sans-serif" font-size="96" font-weight="700" letter-spacing="-3">Apixa</text>
+  <text x="404" y="370" fill="#b9c0bb" font-family="Helvetica, Arial, sans-serif" font-size="38">Define the resource once.</text>
 </svg>

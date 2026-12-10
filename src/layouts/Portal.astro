@@ -1,5 +1,7 @@
 ---
 import "../styles/portal.css";
+import Topbar from "../components/Topbar.astro";
+import { release } from "../release";
 
 interface Props {
   title: string;
@@ -8,14 +10,6 @@ interface Props {
 }
 
 const { title, description, current } = Astro.props;
-const links = [
-  ["/", "Home"],
-  ["/docs/", "Docs"],
-  ["/playground/", "Playground"],
-  ["/examples/", "Examples"],
-  ["/architecture/", "Architecture"],
-  ["/changelog/", "Changelog"],
-];
 ---
 
 <!doctype html>
@@ -34,8 +28,10 @@ const links = [
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script is:inline>
-      const stored =
-        localStorage.getItem("starlight-theme") || localStorage.getItem("apixa-theme");
+      let stored = null;
+      try {
+        stored = localStorage.getItem("starlight-theme") || localStorage.getItem("apixa-theme");
+      } catch {}
       const theme =
         stored === "light" || stored === "dark"
           ? stored
@@ -43,50 +39,41 @@ const links = [
             ? "dark"
             : "light";
       document.documentElement.dataset.theme = theme;
+      // Fade sections in as they enter the viewport. Skipped for reduced motion
+      // and when IntersectionObserver is missing, so content is never stuck hidden.
+      if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.documentElement.classList.add("reveal");
+        document.addEventListener("DOMContentLoaded", () => {
+          const observer = new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                entry.target.classList.add("is-in");
+                observer.unobserve(entry.target);
+              }
+            },
+            { rootMargin: "0px 0px -8% 0px" },
+          );
+          document.querySelectorAll("[data-reveal]").forEach((node) => observer.observe(node));
+        });
+      }
     </script>
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
+    <Topbar current={current} />
     <div class="shell">
-      <header class="topbar">
-        <a class="brand" href="/">Apixa</a>
-        <nav class="nav" aria-label="Primary">
-          {
-            links.map(([href, label]) => (
-              <a href={href} aria-current={current === href ? "page" : undefined}>
-                {label}
-              </a>
-            ))
-          }
-        </nav>
-        <button class="theme-button" type="button" id="theme-toggle">Switch theme</button>
-      </header>
       <main id="content">
         <slot />
       </main>
+      <footer class="footer">
+        <span>Documents <code>{release.spec}</code> from <a href={`${release.repository}/commit/${release.commit}`}>{release.shortCommit}</a>.</span>
+        <span class="footer-links">
+          <a href="/docs/">Docs</a>
+          <a href="/changelog/">Changelog</a>
+          <a href={release.repository}>GitHub</a>
+        </span>
+      </footer>
     </div>
-    <script is:inline>
-      document.getElementById("theme-toggle")?.addEventListener("click", () => {
-        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem("starlight-theme", next);
-        localStorage.setItem("apixa-theme", next);
-      });
-      document.querySelectorAll('a[href^="http"]').forEach((link) => {
-        if (link.target === "_blank") return;
-        let external = false;
-        try {
-          external = new URL(link.href).hostname !== location.hostname;
-        } catch {
-          external = false;
-        }
-        if (!external) return;
-        link.target = "_blank";
-        const rel = new Set(link.rel.split(/\s+/).filter(Boolean));
-        rel.add("noopener");
-        rel.add("noreferrer");
-        link.rel = [...rel].join(" ");
-      });
-    </script>
   </body>
 </html>

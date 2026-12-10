@@ -22,9 +22,9 @@ test("home explains the product and links to the docs", async ({ page }) => {
   await expect(
     page.getByText("A matching path does not mean the backend implements that route."),
   ).toBeVisible();
-  await expect(page.getByRole("list", { name: "Generated operations" }).getByRole("listitem")).toHaveCount(
-    13,
-  );
+  await expect(
+    page.getByRole("table", { name: "Generated operations" }).locator("tbody").getByRole("row"),
+  ).toHaveCount(13);
   const box = await page.locator("body").boundingBox();
   const width = page.viewportSize()?.width ?? 0;
   expect(box?.width ?? 0).toBeLessThanOrEqual(width + 1);
@@ -58,11 +58,14 @@ test("the guides that ship with the release are routed", async ({ page }) => {
 
 test("search finds the mocking guide", async ({ page }) => {
   await page.goto("/docs/features/mocking/");
-  await page.getByRole("button", { name: /search/i }).click();
   const dialog = page.getByRole("dialog", { name: "Search" });
-  await expect(dialog).toBeVisible();
-  await dialog.locator("input").fill("mock");
-  await expect(dialog.getByRole("link", { name: /mock/i }).first()).toBeVisible();
+  // The ⌘K island hydrates when the browser is idle; retry the click until it opens.
+  await expect(async () => {
+    await page.getByRole("button", { name: /search/i }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await dialog.getByRole("combobox").fill("mock");
+  await expect(dialog.getByRole("option", { name: /mock/i }).first()).toBeVisible();
 });
 
 test("external links open in a new tab", async ({ page }) => {
@@ -115,12 +118,43 @@ test("playground runs the pinned release bundle", async ({ page }) => {
   await expect(page.locator("#run-operations")).not.toContainText("getBySlug");
 });
 
-test("examples offer StackBlitz for the pinned release", async ({ page }) => {
-  await page.goto("/examples/");
-  await expect(
-    page.getByRole("button", { name: `Open the ${release.version} project in StackBlitz` }).first(),
-  ).toBeVisible();
-  await expect(page.getByText(`Apixa ${release.version}.`).first()).toBeVisible();
+test("the playground shares edited code and downloads a project", async ({ page, context }) => {
+  // Two page loads, a run, and a download: allow for a loaded CI machine.
+  test.setTimeout(60_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/playground/#mock-pets");
+  const download = page.getByRole("button", { name: `Download this example as a project for ${release.spec}` });
+  await expect(download).toBeVisible();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    expect(async () => {
+      await download.click();
+    }).toPass({ timeout: 10_000 }),
+  ]);
+  expect(file.suggestedFilename()).toBe("apixa-mock-pets.zip");
+
+  const link = new URL("http://example.test/playground/#mock-pets");
+  const { encodeCode } = await import("../../src/playground/share");
+  link.searchParams.set("code", encodeCode('export const result = "shared";\n'));
+  await page.goto(`/playground/${link.search}${link.hash}`);
+  await expect(async () => {
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.locator("#run-status")).not.toHaveText("Not run yet", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(page.locator("#run-result")).toContainText("shared", { timeout: 20_000 });
+  await expect(page.getByRole("note")).toContainText("Shared code.");
+  // Downloading someone else's code asks first; dismissing it downloads nothing.
+  let downloaded = false;
+  page.on("download", () => {
+    downloaded = true;
+  });
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("button", { name: `Download this example as a project for ${release.spec}` }).click();
+  await page.waitForTimeout(500);
+  expect(downloaded).toBe(false);
+
+  const retired = await page.goto("/examples/");
+  expect(retired?.status()).toBe(404);
 });
 
 test("changelog and architecture are reachable", async ({ page }) => {
@@ -129,6 +163,18 @@ test("changelog and architecture are reachable", async ({ page }) => {
   await page.goto("/architecture/");
   await expect(page.getByRole("heading", { name: "Request lifecycle" })).toBeVisible();
   await expect(page.locator("#settings-result")).toContainText("1500", { timeout: 15_000 });
+});
+
+test("architecture settings explain an invalid timeout instead of failing silently", async ({ page }) => {
+  await page.goto("/architecture/#settings");
+  await expect(page.locator("#settings-result")).toContainText("1500", { timeout: 15_000 });
+  const api = page.getByLabel("API timeout in milliseconds");
+  await api.fill("-1");
+  await expect(page.getByRole("alert")).toContainText("non-negative");
+  await api.fill("2500");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByLabel("Resource timeout in milliseconds").fill("");
+  await expect(page.locator("#settings-result")).toContainText("2500");
 });
 
 test("docs navigation reaches the API reference", async ({ page }) => {
@@ -161,7 +207,7 @@ test("homepage hero and primary links are visible at 390px", async ({ page }) =>
   const nav = page.getByRole("navigation", { name: "Primary" });
   await expect(nav.getByRole("link", { name: "Docs" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Playground" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Examples" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Installation" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
@@ -178,7 +224,9 @@ test("unknown paths use the site 404 page", async ({ page }) => {
 });
 
 test("pages have no serious accessibility violations", async ({ page }) => {
-  for (const path of ["/", "/docs/", "/playground/"]) {
+  // Check the settled page: entrance fades would otherwise be measured mid-animation.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/docs/", "/playground/", "/installation/", "/architecture/"]) {
     await page.goto(path);
     const results = await new AxeBuilder({ page }).analyze();
     const serious = results.violations.filter((violation) =>
@@ -186,4 +234,30 @@ test("pages have no serious accessibility violations", async ({ page }) => {
     );
     expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
   }
+});
+
+test("installation page copies commands for the chosen package manager", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/installation/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Install Apixa");
+  await expect(
+    page.getByText(`npm install ${release.spec} react @tanstack/react-query zod`, { exact: true }),
+  ).toBeVisible();
+  await expect(async () => {
+    await page.getByRole("tab", { name: "pnpm" }).click();
+    await expect(page.getByText(`pnpm add ${release.spec}`, { exact: true })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 10_000 });
+  await expect(
+    page.getByText(
+      "npx skills add a2mby/apixa-skills --skill apixa-integration --skill apixa-upgrade -y",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations.filter((violation) =>
+    ["serious", "critical"].includes(violation.impact ?? ""),
+  );
+  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
 });

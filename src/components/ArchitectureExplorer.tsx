@@ -1,48 +1,60 @@
-import { useEffect, useRef, useState } from "react";
-import gsap from "gsap";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { siteUrl } from "../site-url";
 
+/** The order in docs/architecture.md for request/pipeline.ts. */
 const steps = [
   {
+    phase: "Prepare",
     title: "Effective config",
     text: "The call uses the operation's pre-resolved config. Precedence is root, then resource, then operation, then the request.",
   },
   {
+    phase: "Prepare",
     title: "Headers and request schemas",
     text: "Dynamic headers run once per logical call. schema.query runs synchronously and schema.body may be async, before pagination composition, middleware, file rules, and dispatch.",
   },
   {
+    phase: "Prepare",
     title: "Query transform",
     text: "The destination URL is built and transforms.request runs on request.query, including live pagination mapping.",
   },
   {
+    phase: "Prepare",
     title: "onRequest",
     text: "middleware.onRequest runs root, then resource, then operation. Afterwards the URL and query are synchronized, schema.query is checked again, and the query is serialized.",
   },
   {
+    phase: "Prepare",
     title: "Body",
     text: "transforms.request runs on the body. Opt-in file rules can throw ValidationError before dispatch. Then the body is serialized.",
   },
   {
+    phase: "Send",
     title: "Origin check",
     text: "For HTTP, a final URL on another origin throws SecurityError and nothing is sent.",
   },
   {
+    phase: "Send",
     title: "Execute",
     text: "HTTP goes through the transport with retry, onAttempt, and onAttemptResponse. A mock uses its store or mock handler and does not use the transport. getMany([]) returns before dispatch.",
   },
   {
+    phase: "Receive",
     title: "Response processing",
     text: "Default order is unwrap, transform, parse, normalize, validate. settings.response.order may permute those five stages. The raw payload is kept as source. Mocks skip unwrap.",
   },
   {
+    phase: "Receive",
     title: "onResponse",
     text: "middleware.onResponse sees the processed response, including source.",
   },
   {
+    phase: "Receive",
     title: "Schema and invariants",
     text: "schema.response or the resource entity schema runs, then the built-in structural and pagination checks. schema.error can validate a failed JSON body and the call still fails.",
   },
   {
+    phase: "Receive",
     title: "Return",
     text: "The call returns the data, or the ApiResponse envelope when full: true is set.",
   },
@@ -54,215 +66,251 @@ type Runtime = {
   nextPageInput: (strategy: string, result: unknown, input: unknown) => unknown;
 };
 
-export default function ArchitectureExplorer() {
+/** Step-by-step view of the request pipeline. ←/→ move between steps. */
+export function Lifecycle() {
   const [active, setActive] = useState(0);
-  const marker = useRef<HTMLSpanElement>(null);
-  const list = useRef<HTMLOListElement>(null);
-  const [collection, setCollection] = useState("9000");
-  const [apiTimeout, setApiTimeout] = useState("4000");
-  const [resource, setResource] = useState("1500");
-  const [resolved, setResolved] = useState("Not run yet");
-  const [page, setPage] = useState(2);
-  const [nextInput, setNextInput] = useState("Not run yet");
+  const rail = useRef<HTMLOListElement>(null);
+  const step = steps[active]!;
 
-  function show(index: number) {
-    setActive(index);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const item = list.current?.children[index] as HTMLElement | undefined;
-    if (!marker.current || !item || reduce) {
-      if (marker.current) gsap.set(marker.current, { y: item ? item.offsetTop + 14 : 0 });
-      return;
-    }
-    gsap.to(marker.current, {
-      y: item.offsetTop + 14,
-      duration: 0.35,
-      ease: "power2.out",
-    });
+  function go(index: number, focus = false) {
+    const next = Math.min(steps.length - 1, Math.max(0, index));
+    setActive(next);
+    if (focus) rail.current?.querySelectorAll("button")[next]?.focus();
   }
 
-  async function resolveSettings() {
-    const runtime = await loadRuntime();
-    const layer = (value: string) =>
-      value.trim() === "" ? undefined : { request: { timeout: Number(value) } };
-    const collectionLayer = layer(collection);
-    const apiLayer = layer(apiTimeout);
-    const resourceLayer = layer(resource);
-    const apis = runtime.defineApis(
-      {
-        main: {
-          baseURL: "https://api.example.com",
-          ...(apiLayer ? { settings: apiLayer } : {}),
-          resources: {
-            users: {
-              path: "/users",
-              ...(resourceLayer ? { settings: resourceLayer } : {}),
-            },
-          },
-        },
-      },
-      collectionLayer ? { settings: collectionLayer } : undefined,
-    );
-    const inspection = runtime.inspectSettings(apis.main.users);
-    setResolved(JSON.stringify(inspection.request ?? {}, null, 2));
-  }
-
-  async function resolvePage() {
-    const runtime = await loadRuntime();
-    const input = {
-      query: { category: "books", page, sort: "name" },
-      params: { org: "a" },
+  function onKey(event: KeyboardEvent) {
+    const keys: Record<string, number> = {
+      ArrowDown: active + 1,
+      ArrowRight: active + 1,
+      ArrowUp: active - 1,
+      ArrowLeft: active - 1,
+      Home: 0,
+      End: steps.length - 1,
     };
-    const result = runtime.nextPageInput(
-      "page",
-      { data: [{ id: "1" }, { id: "2" }], page, pageSize: 2, total: 7 },
-      input,
-    );
-    setNextInput(JSON.stringify(result, null, 2));
+    const target = keys[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    go(target, true);
   }
-
-  useEffect(() => {
-    void resolveSettings();
-    void resolvePage();
-    // The first resolution uses the initial field values.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
-    <div>
-      <section id="lifecycle" className="section">
-        <h2>Request lifecycle</h2>
-        <p>
-          This is the order in <code>docs/architecture.md</code> for{" "}
-          <code>request/pipeline.ts</code>. The marker moves when you choose a step. It is not a
-          live trace of a call.
+    <div className="lifecycle" style={{ "--progress": (active + 1) / steps.length } as CSSProperties}>
+      <ol className="rail" ref={rail} aria-label="Pipeline steps" onKeyDown={onKey}>
+        {steps.map((item, index) => (
+          <li key={item.title} data-state={index === active ? "active" : index < active ? "done" : "todo"}>
+            {index === 0 || steps[index - 1]!.phase !== item.phase ? (
+              <span className="rail-phase" aria-hidden="true">
+                {item.phase}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              aria-current={index === active ? "step" : undefined}
+              tabIndex={index === active ? 0 : -1}
+              onClick={() => go(index)}
+            >
+              <span className="rail-index">{index + 1}</span>
+              <span className="rail-title">{item.title}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <article className="step-card" aria-live="polite">
+        <div className="step-meta">
+          <span className="step-phase">{step.phase}</span>
+          <span className="step-count">
+            Step {active + 1} of {steps.length}
+          </span>
+        </div>
+        <div className="step-bar" aria-hidden="true">
+          <span />
+        </div>
+        <h3 key={step.title} className="step-title">
+          {step.title}
+        </h3>
+        <p key={`${step.title}-text`} className="step-text">
+          {step.text}
         </p>
-        <div className="controls">
-          <button className="button" type="button" onClick={() => show(Math.max(0, active - 1))}>
+        <div className="step-nav">
+          <button className="button-secondary" type="button" onClick={() => go(active - 1)} disabled={active === 0}>
             Previous step
           </button>
           <button
             className="button"
             type="button"
-            onClick={() => show(Math.min(steps.length - 1, active + 1))}
+            onClick={() => go(active + 1)}
+            disabled={active === steps.length - 1}
           >
             Next step
           </button>
         </div>
-        <div className="steps-wrap">
-          <span className="marker" ref={marker} aria-hidden="true" />
-          <ol className="steps" ref={list}>
-            {steps.map((step, index) => (
-              <li key={step.title} data-active={index === active}>
-                <button className="button-secondary" type="button" onClick={() => show(index)}>
-                  {step.title}
-                </button>
-                <p>{step.text}</p>
-              </li>
-            ))}
-          </ol>
+      </article>
+    </div>
+  );
+}
+
+const layers = [
+  { id: "collection", label: "Collection", initial: "9000" },
+  { id: "api", label: "API", initial: "4000" },
+  { id: "resource", label: "Resource", initial: "1500" },
+] as const;
+
+/** Three timeout layers passed to defineApis and read back with inspectSettings. */
+export function SettingsLayers() {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(layers.map((layer) => [layer.id, layer.initial])),
+  );
+  const [resolved, setResolved] = useState("Loading the runtime…");
+  const [total, setTotal] = useState<number | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    const layer = (value: string | undefined) =>
+      !value || value.trim() === "" ? undefined : { request: { timeout: Number(value) } };
+    void loadRuntime()
+      .then((runtime) => {
+        const collection = layer(values.collection);
+        const api = layer(values.api);
+        const resource = layer(values.resource);
+        const apis = runtime.defineApis(
+          {
+            main: {
+              baseURL: "https://api.example.com",
+              ...(api ? { settings: api } : {}),
+              resources: { users: { path: "/users", ...(resource ? { settings: resource } : {}) } },
+            },
+          },
+          collection ? { settings: collection } : undefined,
+        );
+        const request = runtime.inspectSettings(apis.main.users).request ?? {};
+        if (!current) return;
+        setError(null);
+        setTotal(request.timeout?.total ?? null);
+        setResolved(JSON.stringify(request, null, 2));
+      })
+      .catch((reason: unknown) => {
+        if (!current) return;
+        setError(reason instanceof Error ? reason.message : String(reason));
+        setTotal(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [values]);
+
+  // The innermost filled layer is the one inspectSettings reports.
+  const winner = [...layers].reverse().find((layer) => (values[layer.id] ?? "").trim() !== "")?.id;
+
+  return (
+    <div className="settings-demo">
+      <div className="layer-stack">
+        {layers.map((layer, index) => {
+          const value = values[layer.id] ?? "";
+          const empty = value.trim() === "";
+          return (
+            <label
+              key={layer.id}
+              className="layer"
+              data-state={empty ? "empty" : layer.id === winner ? "wins" : "shadowed"}
+              style={{ "--i": index } as CSSProperties}
+            >
+              <span className="layer-name">
+                {layer.label}
+                <span className="layer-tag">{empty ? "omitted" : layer.id === winner ? "wins" : "overridden"}</span>
+              </span>
+              <span className="layer-input">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={100}
+                  value={value}
+                  aria-label={`${layer.label} timeout in milliseconds`}
+                  aria-invalid={error && !empty ? true : undefined}
+                  onChange={(event) => setValues((all) => ({ ...all, [layer.id]: event.target.value }))}
+                />
+                <span aria-hidden="true">ms</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <div className="result-card" data-state={error ? "error" : "ok"}>
+        <div className="result-head">
+          <span>Effective timeout</span>
+          <strong className="result-value">
+            {error ? "—" : total === undefined ? "…" : total === null ? "default" : `${new Intl.NumberFormat().format(total)} ms`}
+          </strong>
         </div>
-      </section>
+        {error ? (
+          <p className="result-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <pre id="settings-result" aria-label="inspectSettings(users).request">
+          {resolved}
+        </pre>
+      </div>
+    </div>
+  );
+}
 
-      <section id="settings" className="section">
-        <h2>Settings layers</h2>
-        <p>
-          These three numbers are passed to <code>defineApis</code> and read back with{" "}
-          <code>inspectSettings</code>. An empty field omits that layer. Operation{" "}
-          <code>timeout</code> and per-call <code>timeout</code> are applied later and are not in
-          this snapshot.
-        </p>
-        <div className="layers">
-          <label>
-            Collection timeout
-            <input value={collection} onChange={(event) => setCollection(event.target.value)} />
-          </label>
-          <label>
-            API timeout
-            <input value={apiTimeout} onChange={(event) => setApiTimeout(event.target.value)} />
-          </label>
-          <label>
-            Resource timeout
-            <input value={resource} onChange={(event) => setResource(event.target.value)} />
-          </label>
+const PAGE_SIZE = 2;
+const TOTAL = 7;
+const LAST_PAGE = Math.ceil(TOTAL / PAGE_SIZE);
+
+/** Calls nextPageInput for a page result. No request is sent. */
+export function PaginationDemo() {
+  const [page, setPage] = useState(2);
+  const [nextInput, setNextInput] = useState<string | null>("");
+
+  useEffect(() => {
+    let current = true;
+    void loadRuntime().then((runtime) => {
+      const input = { query: { category: "books", page, sort: "name" }, params: { org: "a" } };
+      const result = runtime.nextPageInput(
+        "page",
+        { data: [{ id: "1" }, { id: "2" }], page, pageSize: PAGE_SIZE, total: TOTAL },
+        input,
+      );
+      if (current) setNextInput(result === null ? null : JSON.stringify(result, null, 2));
+    });
+    return () => {
+      current = false;
+    };
+  }, [page]);
+
+  const set = (value: number) => setPage(Math.min(LAST_PAGE, Math.max(1, value)));
+
+  return (
+    <div className="page-demo">
+      <div className="pager" role="group" aria-label="Current page">
+        {Array.from({ length: LAST_PAGE }, (_, index) => index + 1).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className="pager-page"
+            aria-pressed={value === page}
+            aria-label={`Page ${value}`}
+            onClick={() => set(value)}
+          >
+            {value}
+          </button>
+        ))}
+        <span className="pager-meta">
+          {TOTAL} items · {PAGE_SIZE} per page
+        </span>
+      </div>
+      <div className="result-card" data-state={nextInput === null ? "end" : "ok"}>
+        <div className="result-head">
+          <span>nextPageInput("page", …)</span>
+          <strong className="result-value">{nextInput === null ? "Last page" : `Page ${page + 1}`}</strong>
         </div>
-        <button className="button" type="button" onClick={resolveSettings}>
-          Resolve with inspectSettings
-        </button>
-        <pre id="settings-result">{resolved}</pre>
-      </section>
-
-      <section id="mocking" className="section">
-        <h2>Mocking</h2>
-        <svg viewBox="0 0 720 160" role="img" aria-labelledby="mock-title mock-desc">
-          <title id="mock-title">Mock data stays inside the client</title>
-          <desc id="mock-desc">
-            A resource definition points at mock records, those records fill a store, and built-in
-            operations read the store. There is no arrow to the network.
-          </desc>
-          <rect x="8" y="40" width="160" height="72" fill="var(--form)" stroke="var(--ink)" />
-          <rect x="250" y="40" width="160" height="72" fill="var(--form)" stroke="var(--ink)" />
-          <rect x="492" y="40" width="200" height="72" fill="var(--form)" stroke="var(--ink)" />
-          <text x="20" y="80" fill="var(--ink)" fontSize="16">
-            resource.mock
-          </text>
-          <text x="262" y="80" fill="var(--ink)" fontSize="16">
-            Mock store
-          </text>
-          <text x="504" y="80" fill="var(--ink)" fontSize="16">
-            Built-in operations
-          </text>
-          <path d="M168 76 H250" stroke="var(--ink)" />
-          <path d="M410 76 H492" stroke="var(--ink)" />
-        </svg>
-        <p>
-          Inline arrays are copied when the client is built. A function or a catalog id loads on
-          first use. A custom operation that needs mock behavior sets its own <code>mock</code>{" "}
-          handler. Mocking does not fall through to the network. <code>apixa/mocking/node</code>{" "}
-          reads the filesystem and does not run in this page.
-        </p>
-      </section>
-
-      <section id="operations" className="section">
-        <h2>Built-in and custom operations</h2>
-        <p>
-          A resource path generates 13 built-ins. A custom declarative operation adds a method the
-          backend actually has. Its <code>kind</code> comes from the HTTP method. Reads take
-          options. Writes take a body unless <code>hasBody: false</code>.
-        </p>
-      </section>
-
-      <section id="response" className="section">
-        <h2>Response stages</h2>
-        <p>
-          The default order is unwrap, transform, parse, normalize, validate.{" "}
-          <code>settings.response.order</code> may list another permutation of those five names,
-          each once. A paginated operation rejects a non-default order. Mocks skip unwrap in every
-          order. <code>onResponse</code> and <code>schema.response</code> are not stages in that
-          list.
-        </p>
-      </section>
-
-      <section id="pagination" className="section">
-        <h2>Pagination</h2>
-        <p>
-          <code>nextPageInput</code> builds the next call input from a page result. This control
-          calls that function. It does not send a request. Strategies in this tree include page,
-          cursor, and offset, plus documented presets. This control only demonstrates page.
-        </p>
-        <label>
-          Current page
-          <input
-            type="number"
-            min={1}
-            value={page}
-            onChange={(event) => setPage(Number(event.target.value))}
-          />
-        </label>
-        <button className="button" type="button" onClick={resolvePage}>
-          Build next input
-        </button>
-        <pre id="page-result">{nextInput}</pre>
-      </section>
+        <pre id="page-result">
+          {nextInput === null ? "null: there is no next page, so there is no next input." : nextInput || "Loading…"}
+        </pre>
+      </div>
     </div>
   );
 }
@@ -274,7 +322,7 @@ function loadRuntime() {
     const load = new Function("specifier", "return import(specifier)") as (
       specifier: string,
     ) => Promise<Runtime>;
-    runtimePromise = load("/runtime/apixa.js");
+    runtimePromise = load(siteUrl("/runtime/apixa.js"));
   }
   return runtimePromise;
 }

@@ -50,7 +50,11 @@ test("messages from the parent frame cannot finish a run", async ({ page }) => {
       }
     }, 20);
   });
-  await page.getByRole("button", { name: "Run", exact: true }).click();
+  // The island hydrates after the server-rendered button appears; retry until the click lands.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(page.locator("#run-status")).not.toHaveText("Not run yet", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await expect(page.locator("#run-status")).toHaveText("Finished", { timeout: 20_000 });
   await expect(page.locator("#run-result")).toContainText("Rex");
   await expect(page.locator("#run-result")).not.toContainText("forged-from-parent");

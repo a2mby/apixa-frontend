@@ -22,12 +22,13 @@ const initialId = Astro.url.hash.replace("#", "");
   description="Run Apixa examples in the browser against the real package bundle."
   current="/playground/"
 >
-  <h1>Playground</h1>
-  <p class="lede">
-    Run executes the browser bundle built from the published <code>{release.spec}</code> package. The
-    transport in the traced example records the request and returns JSON. It does not contact
-    api.example.com. Zod examples stay in the test suite because the validation bundle is separate
-    and is not selected here.
-  </p>
+  <header class="tool-hero" data-reveal>
+    <h1>Playground</h1>
+    <p class="lede">Edit an example and run it against the published <code>{release.spec}</code> bundle, sandboxed in your browser.</p>
+    <ul class="tool-tags" aria-label="Runner facts">
+      <li>No network: transports and mocks stay local</li>
+      <li>Zod examples run in the test suite</li>
+    </ul>
+  </header>
   <Playground client:load examples={examples} sources={sources} initialId={initialId} />
 </Portal>

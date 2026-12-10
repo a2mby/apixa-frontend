@@ -40,13 +40,16 @@ type Users = {
   getBy: (field: string, value: string) => Promise<unknown>;
 };
 
+/** Rows are [call, result, method, path, note?]; the route reads "GET /users, same path as getAll". */
 function homepageOperations(source: string) {
-  const block = source.match(/const operations = \[([\s\S]*?)\];/);
+  const block = source.match(/const operations(?::[^=]*)? = \[([\s\S]*?)\n\];/);
   if (!block) throw new Error("homepage operations list is missing");
-  return [...block[1].matchAll(/\["([^"]+)", "([^"]+)", "([^"]+)"\]/g)].map((match) => ({
+  return [
+    ...block[1].matchAll(/\["([^"]+)", "([^"]+)", "([A-Z]+)", "([^"]+)"(?:, "([^"]+)")?\]/g),
+  ].map((match) => ({
     call: match[1],
     name: match[1].replace(/\(.*$/, ""),
-    route: match[3],
+    route: `${match[3]} ${match[4]}${match[5] ? `, ${match[5]}` : ""}`,
   }));
 }
 
@@ -132,17 +135,17 @@ describe("homepage operations", () => {
   });
 });
 
-describe("StackBlitz project pin", () => {
+describe("downloadable project pin", () => {
   it("takes the SDK version from the release helper", () => {
-    const source = read("src/playground/stackblitz-project.ts");
+    const source = read("src/playground/project.ts");
     expect(source).toContain('from "../release"');
     expect(source).toMatch(/\[release\.package\]:\s*release\.version/);
     expect(source).not.toMatch(/(?<![\^~\d.\w-])\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/);
     expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("says the project files are sent to StackBlitz", () => {
-    const source = read("src/components/StackBlitzButton.tsx");
-    expect(source).toContain("This sends the project files to StackBlitz.");
+  it("keeps the playground free of third-party sandboxes", () => {
+    const source = read("src/components/Playground.tsx");
+    expect(source).not.toMatch(/stackblitz|sandpack|codesandbox/i);
   });
 });

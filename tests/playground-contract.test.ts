@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { frameDocument, parsePlaygroundMessage, rewriteApixaImports } from "../src/playground/messages";
-import { stackBlitzProject } from "../src/playground/stackblitz-project";
+import { exampleProject } from "../src/playground/project";
+import { decodeCode, encodeCode, MAX_ENCODED, MAX_SOURCE, projectZip } from "../src/playground/share";
+import { unzipSync, strFromU8 } from "fflate";
 import { release } from "../src/release";
 
 describe("playground messages", () => {
@@ -63,30 +65,63 @@ describe("playground frame", () => {
   });
 });
 
-describe("StackBlitz project", () => {
+describe("downloadable project", () => {
   it("installs the pinned release from npm and keeps the example source", () => {
-    const project = stackBlitzProject(`export const result = [{ id: "1", name: "Rex" }];\n`);
+    const project = exampleProject(`export const result = [{ id: "1", name: "Rex" }];\n`);
     const manifest = JSON.parse(project.files["package.json"]);
     expect(manifest.dependencies.apixa).toBe(release.version);
     expect(manifest.dependencies.apixa).toMatch(/^\d+\.\d+\.\d+$/);
     expect(project.files["example.ts"]).toContain('name: "Rex"');
     expect(project.files["index.ts"]).toContain("./example.ts");
-    expect(project.template).toBe("node");
+    expect(project.files["README.md"]).toContain("npm start");
+  });
+
+  it("zips every file inside one folder", () => {
+    const project = exampleProject(`export const result = 1;\n`, "mock-pets");
+    const files = unzipSync(projectZip(project));
+    expect(Object.keys(files).sort()).toEqual(
+      Object.keys(project.files).map((name) => `apixa-mock-pets/${name}`).sort(),
+    );
+    expect(strFromU8(files["apixa-mock-pets/example.ts"]!)).toContain("result = 1");
   });
 
   it("adds only the optional peers the example imports", () => {
     const core = JSON.parse(
-      stackBlitzProject(`import { defineApi } from "apixa";\n`).files["package.json"],
+      exampleProject(`import { defineApi } from "apixa";\n`).files["package.json"],
     );
     expect(Object.keys(core.dependencies).sort()).toEqual(["apixa", "tsx"]);
     const react = JSON.parse(
-      stackBlitzProject(`import { useResource } from "apixa/react";\n`).files["package.json"],
+      exampleProject(`import { useResource } from "apixa/react";\n`).files["package.json"],
     );
     expect(react.dependencies).toHaveProperty("@tanstack/react-query");
     expect(react.dependencies).toHaveProperty("react");
     const zod = JSON.parse(
-      stackBlitzProject(`import { z } from "apixa/validation";\n`).files["package.json"],
+      exampleProject(`import { z } from "apixa/validation";\n`).files["package.json"],
     );
     expect(zod.dependencies).toHaveProperty("zod");
+  });
+});
+
+describe("share links", () => {
+  it("round-trips code through a URL-safe string", () => {
+    const code = `import { defineApi } from "apixa";\n// Wiśniewska 🚀 & <tags>\nexport const result = await Promise.resolve(1);\n`;
+    const encoded = encodeCode(code);
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(decodeCode(encoded)).toBe(code);
+  });
+
+  it("rejects a damaged link instead of throwing", () => {
+    expect(decodeCode("not-a-real-share-link")).toBeNull();
+    expect(decodeCode("has spaces and / slashes")).toBeNull();
+  });
+
+  it("refuses links that are too long or inflate past the source limit", () => {
+    expect(decodeCode("A".repeat(MAX_ENCODED + 1))).toBeNull();
+    // A few kilobytes of compressed zeros inflate to megabytes.
+    const bomb = encodeCode("0".repeat(MAX_SOURCE * 20));
+    expect(bomb.length).toBeLessThan(MAX_ENCODED);
+    expect(decodeCode(bomb)).toBeNull();
+    const largest = "x".repeat(MAX_SOURCE);
+    expect(decodeCode(encodeCode(largest))).toBe(largest);
   });
 });

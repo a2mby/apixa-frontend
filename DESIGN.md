@@ -1,6 +1,6 @@
 # Design
 
-The portal looks like a carbon-copy form on a gray-green desk. One definition is the top sheet. The yellow and pink sheets behind it are the copies that definition produces. That stack is the landing page only. Docs and tools stay on the same paper and type, without repeating the stack.
+A quiet, precise developer-tool surface. Near-white or near-black canvas, one ink, real code. The brand is the carbon copy: one definition is the top sheet, and the yellow and pink sheets behind it are the copies that definition produces. That stack appears once, behind the hero code window, and in the logo mark.
 
 ## Product
 
@@ -8,59 +8,63 @@ Apixa defines a resource once and returns a typed client. The page has to show t
 
 ## Type
 
-- UI: Atkinson Hyperlegible, 400 and 700.
-- Code and field values: Courier Prime.
-- Body size 1.0625rem, line-height 1.55, measure 68ch.
-- The title is one sentence, tight leading, tracking about -0.03em, left aligned.
+- UI: Geist Variable (`@fontsource-variable/geist`), 400–650.
+- Code: Geist Mono Variable.
+- Body 1rem / 1.6. Lede 1.075–1.18rem. Measure 68ch.
+- Headings 600–650 weight, tracking -0.025em (sections) to -0.055em (hero), `text-wrap: balance`.
+- Kickers above section headings: mono, uppercase, 0.78rem, accent color.
 
 ## Color
 
-| Token         | Light     | Dark      |
-| ------------- | --------- | --------- |
-| Desk          | `#d7ddd8` | `#141816` |
-| Form          | `#f7f8f6` | `#1c2420` |
-| Ink           | `#1a1f1c` | `#e7f0ea` |
-| Soft ink      | `#3c4740` | `#c5d2cb` |
-| Rule          | `#c5cdc8` | `#314038` |
-| Carbon yellow | `#e3d56a` | `#4a4524` |
-| Carbon pink   | `#e7b7c2` | `#4a3036` |
-| Stamp         | `#9f2d2d` | `#ffb4ab` |
+Tokens live in `src/styles/tokens.css` and flip on `:root[data-theme="dark"]`.
 
-The stamp color is for the version mark and for errors. Links in docs use a darkened yellow-ink (`#6d6220` on the form) so they are not the same red as errors.
+| Token           | Light     | Dark      |
+| --------------- | --------- | --------- |
+| `--bg`          | `#fafaf9` | `#0a0b0a` |
+| `--surface`     | `#ffffff` | `#121413` |
+| `--surface-2`   | `#f3f4f2` | `#181b19` |
+| `--ink`         | `#0c0d0c` | `#eeefed` |
+| `--ink-soft`    | `#565c58` | `#a3aaa5` |
+| `--rule`        | `#e5e7e4` | `#222624` |
+| `--accent`      | `#6b5f12` | `#ecdf7c` |
+| `--carbon-*`    | yellow `#e9db6c`, pink `#efbcc8` (muted in dark) | |
+
+HTTP methods have their own tokens (`--m-get`, `--m-post`, `--m-put`, `--m-patch`, `--m-delete`) and appear only as method badges. `--stamp` is for errors.
 
 ## Layout
 
-Left aligned. The landing sheet is the only elevated surface. Later sections are separated by space and a heading, not by a row of cards. Operations are a table because they are a table: call, method, path, result.
+Left aligned, 1180px max. The installation page centers its headings and uses card grids with almost no prose. One top bar (`src/components/Topbar.astro`) serves the portal and, through the Starlight `Header` override, the docs. A sticky header with a hairline once the page scrolls. Sections are separated by space and a kicker + heading. Operations are a real table (call, method, route, returns). Under 640px the table becomes stacked rows.
 
-Buttons are rectangular, 2px radius, ink fill or ink outline. Press scales to 0.98. Reduced motion removes that scale.
+Surfaces: 10px radius for panels, 14px for the hero window and the ⌘K menu, 8px for buttons and inputs. Buttons: ink fill (primary), bordered surface (secondary), ghost (toolbar). Press scales to 0.97.
 
 ## Code
 
-Code sits in a ruled field (`--code-bg`) with Courier Prime. Docs use the same mono stack through Starlight's `--sl-font-mono`.
+Home page code is highlighted at build time with shiki through Astro's `<Code>` (dual `github-light` / `github-dark-dimmed`, `defaultColor={false}`, switched by `data-theme`). Theme objects are imported from `shiki/themes/*` because theme names are not resolved inside the Astro build. Docs use Starlight's Expressive Code. The playground uses CodeMirror.
+
+## Libraries
+
+- `@base-ui/react`: the playground's example picker (Select) and the installation page's package-manager and agent switchers (Tabs).
+- `cmdk`: the ⌘K / Ctrl+K menu over pages, docs, and playground examples (`PortalChrome.tsx`). It replaces Starlight's Pagefind dialog, so search works in `astro dev` too.
+- `sonner`: toasts for copy actions and failed runs. One `<Toaster>` lives in `PortalChrome`.
+- `motion`: the playground output settles after a run.
+- `gsap`: the architecture page marker only.
 
 ## Motion
 
-- The sheet stack does not animate.
-- The architecture page moves one marker between pipeline steps with GSAP (`power2.out`, 0.35s) after a click. Reduced motion jumps the marker.
-- The playground output uses Motion for a short ease-out when a run finishes. GSAP is not used on that panel.
-- No scroll hijacking. ScrollTrigger is not loaded.
+- Hover and press: CSS transitions, 120–200ms, `--ease-out`. Cards lift 2px on hover.
+- Entrance: elements marked `data-reveal` rise 12px and fade in once as they enter the viewport (640ms, staggered with `--d`). The script is inline in `Portal.astro` and does nothing under reduced motion, so content is never stuck hidden.
+- Home: the carbon copies fan out from behind the code window after it lands. Installation: cards rise again when a package-manager or agent tab changes.
+- Select popup and ⌘K menu: scale 0.97 → 1 with fade, under 200ms.
+- The architecture marker moves with GSAP (`power2.out`, 0.35s).
+- No scroll-driven animation. `prefers-reduced-motion` collapses all transitions.
 
 ## Accessibility
 
-WCAG 2.2 AA is the target. Visible focus uses the stamp color. The theme follows `prefers-color-scheme` until the visitor chooses. Playground controls are real buttons. The mock diagram has a title and a description. Tables have headers.
-
-## Responsive
-
-Under 800px the playground and the settings fields stack. The carbon sheets keep a smaller offset so they stay on screen. Navigation wraps.
+WCAG 2.2 AA. Visible focus uses the accent. The theme follows `prefers-color-scheme` until the visitor chooses. Hero code tabs follow the WAI-ARIA tabs pattern. The CodeMirror textbox gets its label through `EditorView.contentAttributes`. Icon buttons have names.
 
 ## Do not
 
-- Repeat the sheet stack on every section.
-- Add a card grid, gradient text, glass panels, or a one-sided accent bar.
+- Add a card grid of features, gradient text, or glass panels.
+- Repeat the carbon stack outside the hero and logo.
 - Invent usage numbers.
-- Animate the pipeline on load.
-- Use Motion and GSAP on the same element.
-
-## Review
-
-A change is ready when the home page still states what Apixa does in the first heading, the release the docs describe is visible, code is Courier Prime, and the checks in `AGENTS.md` pass.
+- Type a version number into `src/`, including numbers that only look like versions (SVG paths). Put icons like that in `public/`.

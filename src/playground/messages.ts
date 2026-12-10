@@ -8,6 +8,8 @@ export interface PlaygroundMessage {
   trace?: unknown;
   operations?: unknown;
   logs?: string[];
+  /** How many lines were logged before the list was capped. */
+  logTotal?: number;
   error?: string;
 }
 
@@ -33,6 +35,7 @@ export function parsePlaygroundMessage(data: unknown, id: number): PlaygroundMes
           .slice(0, 100)
           .map(clip)
       : undefined,
+    logTotal: Array.isArray(message.logs) ? message.logs.length : undefined,
     error: typeof message.error === "string" ? clip(message.error) : undefined,
   };
 }
@@ -69,7 +72,7 @@ const userUrl = URL.createObjectURL(new Blob([userSource], { type: "text/javascr
 const send = (payload) => parent.postMessage(Object.assign({ source: ${jsString(PLAYGROUND_MESSAGE)}, id: ${id} }, payload), "*");
 try {
   const mod = await import(userUrl);
-  send({ ok: true, result: mod.result ?? null, trace: mod.trace, operations: mod.operations, logs });
+  send({ ok: true, result: mod.result, trace: mod.trace, operations: mod.operations, logs });
 } catch (error) {
   send({ ok: false, error: error && error.stack ? error.stack : String(error), logs });
 }
@@ -85,11 +88,30 @@ function clip(value: string): string {
   return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value;
 }
 
+/** A value too large to show in full: the start of its pretty-printed JSON. */
+export interface ClippedValue {
+  clipped: true;
+  text: string;
+  length: number;
+}
+
+export function isClipped(value: unknown): value is ClippedValue {
+  return (
+    !!value && typeof value === "object" && (value as ClippedValue).clipped === true &&
+    typeof (value as ClippedValue).text === "string"
+  );
+}
+
+// postMessage carries BigInt, but JSON does not.
+const bigintSafe = (_key: string, item: unknown) => (typeof item === "bigint" ? `${item}n` : item);
+
 function clipUnknown(value: unknown): unknown {
   try {
-    const text = JSON.stringify(value);
+    const text = JSON.stringify(value, bigintSafe, 2);
     if (text == null) return value;
-    if (text.length > MAX_TEXT) return `${text.slice(0, MAX_TEXT)}…`;
+    if (text.length > MAX_TEXT) {
+      return { clipped: true, text: text.slice(0, MAX_TEXT), length: text.length } satisfies ClippedValue;
+    }
     return JSON.parse(text) as unknown;
   } catch {
     return clip(String(value));

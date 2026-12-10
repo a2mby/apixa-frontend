@@ -1,0 +1,118 @@
+---
+import CopyCommand from "../../components/CopyCommand";
+import InstallGuide from "../../components/InstallGuide";
+import SkillsGuide from "../../components/SkillsGuide";
+import Portal from "../../layouts/Portal.astro";
+import "../../styles/install.css";
+import { release } from "../../release";
+
+// Agent skills live in their own repository, separate from the SDK.
+const skillsRepo = "a2mby/apixa-skills";
+const skillsBase = `npx skills add ${skillsRepo} --skill apixa-integration --skill apixa-upgrade`;
+
+const skills = [
+  ["apixa-integration", "Adds Apixa to an existing app."],
+  ["apixa-upgrade", "Moves a project to a newer Apixa."],
+];
+
+const tools = [
+  ["Pick interactively", `npx skills add ${skillsRepo}`],
+  ["List skills", `npx skills add ${skillsRepo} --list`],
+  ["Check installed", "npx skills list"],
+];
+
+const requirements = [
+  ["Node.js", "22+", "Apixa"],
+  ["Node.js", "22.20+", "Skills CLI"],
+  ["TypeScript", "5.5+", "Types"],
+  ["React", "18 or 19", "apixa/react"],
+  ["TanStack Query", "^5.90.1", "apixa/react"],
+  ["Zod", "4", "apixa/validation"],
+];
+---
+
+<Portal
+  title="Installation — Apixa"
+  description="Install Apixa with npm, pnpm, yarn or bun: Core, everything, or everything plus the Apixa agent skills in one command."
+  current="/installation/"
+>
+  <div class="install-page">
+    <header class="install-hero" data-reveal>
+      <p class="kicker">Installation</p>
+      <h1>Install Apixa</h1>
+      <p class="lede">Pick a package manager. Every command pins <code>{release.spec}</code>.</p>
+    </header>
+
+    <section class="install-section" aria-labelledby="packages-heading">
+      <h2 id="packages-heading" class="visually-hidden">Package</h2>
+      <InstallGuide client:load spec={release.spec} skills={`${skillsBase} -y`} />
+    </section>
+
+    <section class="install-section" aria-labelledby="skills-heading">
+      <header class="section-head" data-reveal>
+        <p class="kicker">For coding agents</p>
+        <h2 id="skills-heading">Agent skills</h2>
+        <p>
+          Separate from npm. Install them first and let your agent set up Apixa.
+          <a href={`https://github.com/${skillsRepo}`}>{skillsRepo}</a>
+        </p>
+      </header>
+      <div class="skill-grid">
+        {
+          skills.map(([name, text], index) => (
+            <article class="card skill" data-reveal style={`--d: ${index * 70}ms`}>
+              <span class="skill-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  {index === 0 ? (
+                    <path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" />
+                  ) : (
+                    <path d="M12 21V9m0 0-4 4m4-4 4 4M5 3h14" />
+                  )}
+                </svg>
+              </span>
+              <div>
+                <h3><code>{name}</code></h3>
+                <p>{text}</p>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+      <div data-reveal style="--d: 120ms">
+        <SkillsGuide client:visible base={skillsBase} />
+      </div>
+      <div class="tool-grid">
+        {
+          tools.map(([title, command], index) => (
+            <article class="card card-compact" data-reveal style={`--d: ${index * 70}ms`}>
+              <h3>{title}</h3>
+              <CopyCommand client:visible command={command} />
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="install-section" aria-labelledby="requirements-heading">
+      <header class="section-head" data-reveal>
+        <h2 id="requirements-heading">Requirements</h2>
+      </header>
+      <ul class="req-grid">
+        {
+          requirements.map(([name, version, scope], index) => (
+            <li class="card req" data-reveal style={`--d: ${index * 50}ms`}>
+              <span class="req-version">{version}</span>
+              <span class="req-name">{name}</span>
+              <span class="req-scope">{scope}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="install-cta" data-reveal aria-label="Next steps">
+      <a class="button button-lg" href="/docs/getting-started/define-your-first-api/">Define your first API</a>
+      <a class="button-secondary button-lg" href="/playground/">Open the playground</a>
+    </section>
+  </div>
+</Portal>

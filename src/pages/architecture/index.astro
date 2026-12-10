@@ -1,7 +1,26 @@
 ---
-import ArchitectureExplorer from "../../components/ArchitectureExplorer";
+import { defineApis } from "apixa";
+import { Lifecycle, PaginationDemo, SettingsLayers } from "../../components/ArchitectureExplorer";
 import Portal from "../../layouts/Portal.astro";
+import "../../styles/architecture.css";
 import { release } from "../../release";
+
+// Read from the pinned package at build time, so the list cannot drift from the release.
+const probe = defineApis({
+  main: { baseURL: "https://api.example.com", resources: { users: { path: "/users" } } },
+});
+const builtIns = Object.keys(probe.main.users);
+
+const stages = ["unwrap", "transform", "parse", "normalize", "validate"];
+
+const sections = [
+  ["lifecycle", "Lifecycle"],
+  ["settings", "Settings"],
+  ["mocking", "Mocking"],
+  ["operations", "Operations"],
+  ["response", "Response"],
+  ["pagination", "Pagination"],
+];
 ---
 
 <Portal
@@ -9,10 +28,150 @@ import { release } from "../../release";
   description="The Apixa request pipeline, settings resolution, mocking, and pagination, checked against the current source."
   current="/architecture/"
 >
-  <h1>How a call runs</h1>
-  <p class="lede">
-    The steps match the request flow in the repository's architecture notes, and the interactive
-    parts run the published <code>{release.spec}</code> bundle.
-  </p>
-  <ArchitectureExplorer client:load />
+  <div class="arch-page">
+    <header class="arch-hero" data-reveal>
+      <p class="kicker">Architecture</p>
+      <h1>How a call runs</h1>
+      <p class="lede">The demos on this page run the published <code>{release.spec}</code> bundle.</p>
+      <nav class="jump" aria-label="On this page">
+        {sections.map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
+      </nav>
+    </header>
+
+    <section id="lifecycle" class="arch-section" aria-labelledby="lifecycle-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">01</span>
+        <div>
+          <h2 id="lifecycle-heading">Request lifecycle</h2>
+          <p>The order in <code>request/pipeline.ts</code>. Use the arrow keys to step through.</p>
+        </div>
+      </header>
+      <div data-reveal style="--d: 80ms">
+        <Lifecycle client:load />
+      </div>
+    </section>
+
+    <section id="settings" class="arch-section" aria-labelledby="settings-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">02</span>
+        <div>
+          <h2 id="settings-heading">Settings layers</h2>
+          <p>
+            Edit a timeout. <code>inspectSettings</code> reads back the resource view. Clear a field to omit
+            that layer.
+          </p>
+        </div>
+      </header>
+      <div data-reveal style="--d: 80ms">
+        <SettingsLayers client:idle />
+      </div>
+    </section>
+
+    <section id="mocking" class="arch-section" aria-labelledby="mocking-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">03</span>
+        <div>
+          <h2 id="mocking-heading">Mocking</h2>
+          <p>Mock data stays inside the client. It never falls through to the network.</p>
+        </div>
+      </header>
+      <ol class="flow" aria-label="Where mock data goes">
+        <li class="flow-node" data-reveal style="--d: 0ms">
+          <code>resource.mock</code>
+          <span>Inline array, function, or catalog id</span>
+        </li>
+        <li class="flow-node" data-reveal style="--d: 90ms">
+          <code>Mock store</code>
+          <span>Arrays are copied when the client is built. Others load on first use</span>
+        </li>
+        <li class="flow-node" data-reveal style="--d: 180ms">
+          <code>Built-in operations</code>
+          <span>Use the store, not the transport</span>
+        </li>
+        <li class="flow-node flow-off" data-reveal style="--d: 270ms">
+          <code>Network</code>
+          <span>Not used</span>
+        </li>
+      </ol>
+      <ul class="note-row" data-reveal style="--d: 120ms">
+        <li>Custom operations set their own <code>mock</code> handler.</li>
+        <li><code>apixa/mocking/node</code> reads files and does not run in the browser.</li>
+      </ul>
+    </section>
+
+    <section id="operations" class="arch-section" aria-labelledby="operations-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">04</span>
+        <div>
+          <h2 id="operations-heading">Built-in and custom operations</h2>
+          <p>
+            One resource path gives you {builtIns.length} built-ins. Add custom ones for methods your backend
+            actually has.
+          </p>
+        </div>
+      </header>
+      <div class="ops-grid">
+        <article class="arch-card" data-reveal>
+          <h3>Built-in <span class="count">{builtIns.length}</span></h3>
+          <ul class="chips">
+            {builtIns.map((name, index) => <li style={`--d: ${index * 25}ms`}>{name}</li>)}
+          </ul>
+        </article>
+        <article class="arch-card" data-reveal style="--d: 90ms">
+          <h3>Custom</h3>
+          <ul class="facts">
+            <li><span>kind</span>comes from the HTTP method</li>
+            <li><span>reads</span>take options</li>
+            <li><span>writes</span>take a body unless <code>hasBody: false</code></li>
+          </ul>
+          <a class="card-link" href="/playground/#custom-operation">Try it in the playground →</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="response" class="arch-section" aria-labelledby="response-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">05</span>
+        <div>
+          <h2 id="response-heading">Response stages</h2>
+          <p>The default order. <code>settings.response.order</code> may permute these five, each once.</p>
+        </div>
+      </header>
+      <ol class="stages" aria-label="Default response stages">
+        {
+          stages.map((stage, index) => (
+            <li data-reveal style={`--d: ${index * 70}ms`}>
+              <span class="stage-index">{index + 1}</span>
+              <code>{stage}</code>
+            </li>
+          ))
+        }
+      </ol>
+      <ul class="note-row" data-reveal style="--d: 120ms">
+        <li>Paginated operations reject a non-default order.</li>
+        <li>Mocks skip <code>unwrap</code>.</li>
+        <li><code>onResponse</code> and <code>schema.response</code> run after these.</li>
+      </ul>
+    </section>
+
+    <section id="pagination" class="arch-section" aria-labelledby="pagination-heading">
+      <header class="arch-head" data-reveal>
+        <span class="arch-num">06</span>
+        <div>
+          <h2 id="pagination-heading">Pagination</h2>
+          <p>
+            Pick the page you are on. <code>nextPageInput</code> builds the next call's input. No request is
+            sent.
+          </p>
+        </div>
+      </header>
+      <div data-reveal style="--d: 80ms">
+        <PaginationDemo client:idle />
+      </div>
+      <ul class="note-row" data-reveal style="--d: 120ms">
+        <li>Strategies: page, cursor, offset, plus presets.</li>
+        <li>This demo uses page.</li>
+      </ul>
+    </section>
+  </div>
 </Portal>
