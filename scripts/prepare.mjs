@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import ts from "typescript";
+import { guideLabelAtSnapshot, guidePathAtSnapshot } from "./lib/guide-links.mjs";
 import { describeRelease, ensureRelease, readManifest } from "./lib/release.mjs";
 
 // Every path below is inside this repository. The SDK arrives as the pinned npm package in
@@ -113,7 +114,7 @@ sidebar:
   order: 1
 ---
 
-This is the README inside the npm package \`${release.spec}\`, generated into the site at build time. Relative links point at the repository at the pinned release revision, [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}).
+This is the README inside the npm package \`${release.spec}\`, generated into the site at build time. Links to guides published here stay on this site. Other relative links open the docs snapshot [${release.shortCommit}](${release.blobBase.replace("/blob/", "/tree/")}).
 
 ${body.trim()}
 `;
@@ -437,11 +438,13 @@ function rewriteMarkdownLinks(markdown, fromRepoPath) {
     const [pathPart, hash] = href.split("#");
     if (!pathPart) return full;
     const target = path.posix.normalize(path.posix.join(path.posix.dirname(fromRepoPath), pathPart));
-    const guide = manifest.guides.find((item) => `${git.guidesRoot}/${item.source}` === target);
-    if (guide) return `${bang}[${text}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
-    const url = `${release.blobBase}/${target}${hash ? `#${hash}` : ""}`;
+    const relocated = guidePathAtSnapshot(target, git.guidesRoot);
+    const label = guideLabelAtSnapshot(text, git.guidesRoot);
+    const guide = manifest.guides.find((item) => `${git.guidesRoot}/${item.source}` === relocated);
+    if (guide) return `${bang}[${label}](/${guide.slug}/${hash ? `#${hash}` : ""})`;
+    const url = `${release.blobBase}/${relocated}${hash ? `#${hash}` : ""}`;
     rewritten.push({ from: fromRepoPath, href, target: url });
-    return `${bang}[${text}](${url})`;
+    return `${bang}[${label}](${url})`;
   });
 }
 

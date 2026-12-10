@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { guideLabelAtSnapshot, guidePathAtSnapshot } from "../scripts/lib/guide-links.mjs";
 import { openSdkSource } from "../scripts/lib/release.mjs";
 import manifest from "../publish-manifest.json";
 
@@ -43,4 +45,37 @@ describe("pinned guide snapshot", () => {
     expect(adopt).not.toContain("docs/guides/agents");
     expect(adopt).not.toContain("docs/guides/humans");
   }, 120_000);
+
+  it("maps tarball README links from docs/guides/humans onto the docs snapshot", () => {
+    expect(guidePathAtSnapshot("docs/decisions/006-operation-schema-and-simplified-api-state.md", guidesRoot)).toBe(
+      "docs/decisions/006-operation-schema-and-simplified-api-state.md",
+    );
+    expect(guidePathAtSnapshot("docs/guides/humans/features/schemas.md", "docs/guides/humans")).toBe(
+      "docs/guides/humans/features/schemas.md",
+    );
+    expect(guideLabelAtSnapshot("see docs/guides/humans/features/schemas.md", guidesRoot)).toBe(
+      "see docs/guides/features/schemas.md",
+    );
+
+    const readme = readFileSync(path.join(root, "node_modules/apixa/README.md"), "utf8");
+    const hrefs = [...readme.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)]
+      .map((match) => match[1])
+      .filter((href) => href.includes("docs/guides/humans"));
+    expect(hrefs.length).toBeGreaterThan(0);
+
+    const published = new Set(manifest.guides.map((item) => `${guidesRoot}/${item.source}`));
+    const missed = [];
+    for (const href of hrefs) {
+      const [pathPart] = href.split("#");
+      const target = path.posix.normalize(pathPart.replace(/^\.\//, ""));
+      const relocated = guidePathAtSnapshot(target, guidesRoot);
+      expect(relocated.startsWith("docs/guides/humans")).toBe(false);
+      const kept =
+        published.has(relocated) ||
+        relocated.startsWith(`${guidesRoot}/contributing/`) ||
+        relocated.endsWith("/README.md");
+      if (!kept) missed.push(`${href} -> ${relocated}`);
+    }
+    expect(missed).toEqual([]);
+  });
 });
