@@ -1,0 +1,247 @@
+{
+  "repository": "https://github.com/a2mby/apixa-skills",
+  "tag": "v0.1.0",
+  "commit": "f65cf2cc94bc73ac2d502cea01ace1b8d7d5dab9",
+  "compatibility": {
+    "skillsVersion": "0.1.0",
+    "package": "apixa",
+    "npm": "https://www.npmjs.com/package/apixa",
+    "repository": "https://github.com/a2mby/apixa",
+    "testedApixaVersions": [
+      "3.0.0"
+    ],
+    "npmDistTag": "latest",
+    "releaseCommit": "007e4919ba4420a410e92d19e1089388273b2cef",
+    "inspectedCommit": "cfc44f46b2ae61fda40dbca016d0cca6effaf32a",
+    "migrationGuide": "docs/guides/migrations/v2-to-v3.md",
+    "migrationGuideRevision": "cfc44f46b2ae61fda40dbca016d0cca6effaf32a",
+    "engines": {
+      "node": ">=22"
+    },
+    "typescript": ">=5.5",
+    "peers": {
+      "react": {
+        "optional": true,
+        "range": "^18.0.0 || ^19.0.0",
+        "requiredBy": [
+          "apixa/react"
+        ]
+      },
+      "@tanstack/react-query": {
+        "optional": true,
+        "range": "^5.90.1",
+        "requiredBy": [
+          "apixa/react",
+          "apixa/react/advanced"
+        ]
+      },
+      "zod": {
+        "optional": true,
+        "range": "^4.0.0",
+        "requiredBy": [
+          "apixa/validation"
+        ]
+      }
+    },
+    "entries": {
+      "apixa": [
+        "AbortError",
+        "ApiError",
+        "ConfigError",
+        "HttpError",
+        "KEY_CASES",
+        "MockError",
+        "NetworkError",
+        "OPERATION_METADATA",
+        "ParseError",
+        "ResponseShapeError",
+        "SchemaValidationError",
+        "SecurityError",
+        "SerializationError",
+        "TimeoutError",
+        "TransformError",
+        "ValidationError",
+        "computeBackoffMs",
+        "convertKey",
+        "createFetchTransport",
+        "createResource",
+        "defineApi",
+        "defineApis",
+        "detectTransferSupport",
+        "emptyResponse",
+        "getOperationMetadata",
+        "inspectSettings",
+        "isApiError",
+        "isHttpError",
+        "isMockError",
+        "isRetryableStatus",
+        "isTimeoutError",
+        "mockFiles",
+        "nextPageInput",
+        "paginationContextKey",
+        "parseContentDisposition",
+        "parseRetryAfter",
+        "previousPageInput",
+        "transformKeys"
+      ],
+      "apixa/core": [
+        "MockFileStorage",
+        "MockStore",
+        "createIdempotencyKey",
+        "createTransferControl",
+        "defineApi",
+        "isMockFileRef",
+        "mockFileFixture",
+        "mockFiles",
+        "mockFixtureRef",
+        "resetMock"
+      ],
+      "apixa/mocking": [
+        "MockFileStorage",
+        "isMockFileRef",
+        "listDatasetIds",
+        "loadDataset",
+        "mockFileFixture",
+        "mockFiles",
+        "mockFixtureRef"
+      ],
+      "apixa/mocking/register": [],
+      "apixa/mocking/datasets": [
+        "loadDataset",
+        "users"
+      ],
+      "apixa/mocking/datasets/users": [
+        "users"
+      ],
+      "apixa/mocking/datasets/products": [
+        "products"
+      ],
+      "apixa/mocking/datasets/companies": [
+        "companies"
+      ],
+      "apixa/mocking/datasets/orders": [
+        "orders"
+      ],
+      "apixa/mocking/datasets/posts": [
+        "posts"
+      ],
+      "apixa/mocking/datasets/comments": [
+        "comments"
+      ],
+      "apixa/mocking/node": [
+        "getDataset",
+        "listDatasets",
+        "loadDataset"
+      ],
+      "apixa/validation": [
+        "defineApi",
+        "z"
+      ],
+      "apixa/react": [
+        "ApixaHydrationBoundary",
+        "ApixaProvider",
+        "QueryClient",
+        "useResource",
+        "useResourceMutation",
+        "useResourceQuery"
+      ],
+      "apixa/react/advanced": [
+        "QueryClient",
+        "createResourceInfiniteQueryOptions",
+        "createResourceQueryOptions",
+        "dehydrate",
+        "prefetchResourceInfiniteQuery",
+        "prefetchResourceQuery"
+      ]
+    },
+    "removedInV3": [
+      "defineMockApi",
+      "MockApiError",
+      "InvalidSliceError",
+      "MockingErrors"
+    ],
+    "notPublished": [
+      "apixa/vue",
+      "apixa/angular",
+      "apixa/tanstack-query",
+      "@apixa/core",
+      "@apixa/mocking",
+      "@apixa/react"
+    ]
+  },
+  "providers": {
+    "source": "https://github.com/vercel-labs/skills/blob/main/docs/agents.md",
+    "retrieved": "2026-12-10",
+    "installer": {
+      "command": "npx skills add a2mby/apixa-skills",
+      "select": "npx skills add a2mby/apixa-skills --skill apixa-integration --skill apixa-upgrade",
+      "docs": "https://github.com/vercel-labs/skills/blob/main/docs/commands.md"
+    },
+    "agents": [
+      {
+        "name": "Claude Code",
+        "flag": "claude-code",
+        "projectPath": ".claude/skills/",
+        "globalPath": "~/.claude/skills/",
+        "docs": "https://code.claude.com/docs/en/skills"
+      },
+      {
+        "name": "Codex",
+        "flag": "codex",
+        "projectPath": ".agents/skills/",
+        "globalPath": "~/.agents/skills/",
+        "docs": "https://developers.openai.com/codex/skills"
+      },
+      {
+        "name": "Cursor",
+        "flag": "cursor",
+        "projectPath": ".agents/skills/",
+        "globalPath": "~/.cursor/skills/",
+        "docs": "https://cursor.com/docs/context/skills",
+        "alsoDiscovers": [
+          ".cursor/skills/",
+          "~/.agents/skills/"
+        ]
+      },
+      {
+        "name": "Gemini CLI",
+        "flag": "gemini-cli",
+        "projectPath": ".agents/skills/",
+        "globalPath": "~/.gemini/skills/",
+        "docs": "https://geminicli.com/docs/cli/skills/"
+      },
+      {
+        "name": "OpenCode",
+        "flag": "opencode",
+        "projectPath": ".agents/skills/",
+        "globalPath": "~/.config/opencode/skills/",
+        "docs": "https://opencode.ai/docs/skills"
+      }
+    ]
+  },
+  "skills": [
+    {
+      "name": "apixa-integration",
+      "description": "Integrates published apixa 3.0.0 into an existing TypeScript application. Discovers the project and its backend contract, then installs and wires only the needed capabilities. Those are typed defineApi resources, optional mocking, optional React and TanStack Query hooks, file uploads and downloads, and schema validation. Use when the user asks to integrate, install, configure, or adopt Apixa, add an Apixa client to an existing app, or connect a frontend to a backend with Apixa.",
+      "compatibility": "Requires Node.js >=22 and TypeScript >=5.5. Targets apixa@3.0.0. React 18 or 19 and @tanstack/react-query ^5.90.1 only for apixa/react. Zod ^4 only for apixa/validation.",
+      "references": [
+        "contract.md",
+        "core.md",
+        "files.md",
+        "mocking.md",
+        "operations.md",
+        "react.md",
+        "validation.md",
+        "verification.md"
+      ]
+    },
+    {
+      "name": "apixa-upgrade",
+      "description": "Migrates an existing Apixa integration to a published target version. Reads the lockfile, changelog, and migration guide, then updates only the call sites that breaking changes require. Use when the user asks to upgrade, migrate, or bump Apixa, move from v2 to v3, replace a removed mock-client API, or fix an integration after an Apixa major release.",
+      "compatibility": "Requires Node.js >=22 and TypeScript >=5.5. The reviewed target is apixa@3.0.0, including upgrades from apixa@2.0.0 and the 3.0.0 release candidates.",
+      "references": [
+        "v2-to-v3.md"
+      ]
+    }
+  ]
+}

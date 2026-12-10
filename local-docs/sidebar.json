@@ -1,0 +1,13 @@
+{
+  "insertBeforeChangelog": [
+    {
+      "label": "AI Coding Assistants",
+      "items": [
+        { "label": "Overview", "link": "/docs/assistants/" },
+        { "label": "Install", "link": "/docs/assistants/install/" },
+        { "label": "Integrate Apixa", "link": "/docs/assistants/apixa-integration/" },
+        { "label": "Upgrade Apixa", "link": "/docs/assistants/apixa-upgrade/" }
+      ]
+    }
+  ]
+}
