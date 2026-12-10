@@ -225,10 +225,9 @@ export default function ArchitectureExplorer() {
       <section id="operations" className="section">
         <h2>Built-in and custom operations</h2>
         <p>
-          On Next, a resource path generates 13 built-ins. A custom declarative operation adds a
-          method the backend actually has. Its <code>kind</code> comes from the HTTP method. Reads
-          take options. Writes take a body unless <code>hasBody: false</code>. Stable 2.0.0 still
-          generates 16 built-ins, including ones Next removed.
+          A resource path generates 13 built-ins. A custom declarative operation adds a method the
+          backend actually has. Its <code>kind</code> comes from the HTTP method. Reads take
+          options. Writes take a body unless <code>hasBody: false</code>.
         </p>
       </section>
 
@@ -275,7 +274,7 @@ function loadRuntime() {
     const load = new Function("specifier", "return import(specifier)") as (
       specifier: string,
     ) => Promise<Runtime>;
-    runtimePromise = load("/runtime/apixa-next.js");
+    runtimePromise = load("/runtime/apixa.js");
   }
   return runtimePromise;
 }

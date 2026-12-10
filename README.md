@@ -1,50 +1,38 @@
 # Apixa developer portal
 
-Static site for the Apixa documentation, playground, and architecture notes. The SDK packages are not modified by this app.
+Static site for the Apixa documentation, playground, and architecture notes. It documents one pinned release of the `apixa` package. It does not modify the SDK and does not publish.
 
-Hosting is not chosen. `astro build` writes `website/dist/`. Any static host can serve that directory. The site does not call a hosting API.
+## Requirements
 
-Set the real origin in `website/astro.config.mjs` (`site`) and `website/public/robots.txt` before a public deploy. The placeholder is `https://apixa.dev`.
+- Node.js 22+
+- pnpm 9 (`packageManager` is set; use Corepack or `npm i -g pnpm@9.15.0`)
+- `git` on `PATH` (the guides are fetched from the SDK repository by commit SHA)
+- Network access on the first run. Later runs use `.cache/`.
 
 ## Commands
 
-From the repository root:
-
 ```sh
-pnpm install
-pnpm --filter @apixa/website dev
-pnpm --filter @apixa/website verify
+pnpm install --frozen-lockfile
+pnpm dev                          # prepares content, then astro dev
+pnpm verify                       # prepare, typecheck, unit tests, docs links, build, browser tests
+pnpm exec playwright install chromium   # once, before test:browser
 ```
 
-`verify` generates content, typechecks examples, runs Vitest, checks documentation links, builds, and runs Playwright.
+Individual steps: `pnpm prepare:content`, `pnpm typecheck`, `pnpm test`, `pnpm test:docs`, `pnpm build`, `pnpm test:browser`.
 
-Individual steps, from `website/`:
+## What the site documents
 
-```sh
-node scripts/prepare.mjs
-pnpm typecheck
-pnpm test
-pnpm test:docs
-pnpm build
-pnpm exec playwright install chromium
-pnpm test:browser
-```
+`publish-manifest.json` (`release`) pins the release:
 
-`prepare.mjs` downloads `apixa@2.0.0` into `website/.cache` (gitignored), bundles the browser runtimes, and writes Starlight pages under `website/src/content/docs` (gitignored).
+- the npm package `apixa@<version>` and its integrity hash, installed as an exact devDependency and locked in `pnpm-lock.yaml`;
+- the SDK git commit the guides and changelog are read from.
 
-## Channels
+`scripts/prepare.mjs` checks that those agree before generating anything. It generates the Starlight pages, the API reference (from the package's `.d.ts` files), and the browser runtime for the playground (from the package's `dist/`). Generated output (`src/content/docs`, `src/generated`, `public/runtime`, `CONTENT-REPORT.md`) is not committed.
 
-| Channel             | Source                        |
-| ------------------- | ----------------------------- |
-| Stable, `/docs/`    | npm package `apixa@2.0.0`     |
-| Next, `/docs/next/` | this repository, `3.0.0-rc.1` |
+The site has one documentation set. There is no Next channel: the SDK's `main` branch has no public API changes beyond the pinned release. Add a channel back when it does.
 
-`3.0.0-rc.1` is not on npm. The `latest` dist-tag was `3.0.0-rc.0` when this site was built.
+## Hosting
 
-## Deploy later
+`astro build` writes `dist/`. Any static host can serve it. The site does not call a hosting API, and nothing in this repository deploys. Set the real origin in `astro.config.mjs` (`site`) and `public/robots.txt` before a public deploy; the placeholder is `https://apixa.dev`.
 
-Cloudflare Pages, Vercel, and GitHub Pages can all publish `website/dist` with no code change, as long as the host uses static output and does not inject a required adapter. Build command: `pnpm --filter @apixa/website build`. Output directory: `website/dist`.
-
-Playwright and the local playground do not need those hosts. The default Run button stays on this origin's opaque iframe and does not call the network. Sandpack, when opened, sends the example to the CodeSandbox bundler.
-
-PR-Agent is not part of the website test suite. `.github/workflows/pr-agent.yml` is manual and fails if `OPENAI_KEY` is missing, so a green pull-request check is not a review. Documentation drift is still caught by `pnpm test:docs` and the example tests.
+The default Run button in the playground executes in an opaque, sandboxed iframe and does not call the network. Sandpack, when opened, sends the example to the CodeSandbox bundler.

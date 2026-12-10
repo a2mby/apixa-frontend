@@ -14,7 +14,7 @@ Assumptions below are inferred from the portal brief and the repository because 
 
 ## Users
 
-TypeScript developers evaluating or adopting Apixa. They need to see what the library actually does, read accurate docs, run real examples, and tell Stable from Next. Maintainers are a second audience: they keep the site aligned with the SDK without publishing internal notes.
+TypeScript developers evaluating or adopting Apixa. They need to see what the library actually does, read accurate docs, run real examples, and know exactly which release the docs describe. Maintainers are a second audience: they keep the site aligned with the SDK without publishing internal notes.
 
 ## Product Purpose
 
@@ -34,12 +34,9 @@ Repository: https://github.com/a2mby/apixa. License: MIT. Author: Abdalrahman ba
 
 ## Capabilities and Constraints
 
-Published npm versions (verified 2026-12-03): `0.0.0-stage`, `0.1.0`, `1.0.0-rc.0`, `2.0.0`, `3.0.0-rc.0`. Dist-tags at that check: `latest` → `3.0.0-rc.0`, `experimental` → `2.0.0`, `next` → `1.0.0-rc.0`. `3.0.0-rc.1` is the version in this working tree and is not on npm. The in-repo changelog still describes `2.0.0` as the published latest; that sentence is older than the registry.
+The portal documents one release, pinned in `publish-manifest.json` (`release`): an npm version with its integrity hash, and the SDK git commit its guides and changelog come from. Dist-tags (`latest`, `next`, `experimental`) are not read and do not decide what the site says.
 
-Portal channels:
-
-- Stable documents `2.0.0`, the latest published version that is not a prerelease.
-- Next documents this repository's `3.0.0-rc.1` tree. It is development documentation, not the `latest` install.
+There is no Next channel. A Next channel would document unreleased work on the SDK's `main` branch; add one only when `main` has public changes that are not in the pinned release.
 
 The portal must not change SDK runtime, public types, package versions, or existing canonical docs. It must not commit, push, or deploy unless the owner asks. Internal docs (agent guides, audits, story, conventions, ADRs, contributor publish notes) are not public site content.
 
@@ -51,13 +48,13 @@ Name: Apixa. Tagline already used by the library: "Define your API once. Use it 
 
 ## Evidence on Hand
 
-Canonical human guides under `docs/guides/humans/` (getting started, features, migrations). Public export contract: `docs/public-api.md`. Request flow: `docs/architecture.md`. Changelog: `CHANGELOG.md`. Runnable behavior is the workspace source and the published `apixa@2.0.0` tarball. No logo file, no customer list, no benchmark numbers.
+Canonical human guides and the changelog in the SDK repository at the pinned commit (`release.git.guidesRoot` in the manifest). Runnable behavior and public declarations are the pinned npm package. No logo file, no customer list, no benchmark numbers.
 
 ## Product Principles
 
 1. Document only behavior the package actually has.
 2. One example source feeds the docs, the playground, and the tests.
-3. Stable and Next are different content, not a label.
+3. Every version number on the site comes from `publish-manifest.json`.
 4. Generated API pages stay tied to public entry points and still get a human explanation.
 5. Internal engineering notes never publish themselves.
 

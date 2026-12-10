@@ -1,4 +1,5 @@
-import { stableStackBlitzProject } from "../playground/stackblitz-project";
+import { release } from "../release";
+import { stackBlitzProject } from "../playground/stackblitz-project";
 
 interface Props {
   code: string;
@@ -7,7 +8,7 @@ interface Props {
 export default function StackBlitzButton({ code }: Props) {
   async function open() {
     const sdk = await import("@stackblitz/sdk");
-    const project = stableStackBlitzProject(code);
+    const project = stackBlitzProject(code);
     await sdk.default.openProject(
       {
         title: project.title,
@@ -21,7 +22,7 @@ export default function StackBlitzButton({ code }: Props) {
 
   return (
     <button className="button-secondary" type="button" onClick={open}>
-      Open the 2.0.0 project in StackBlitz
+      Open the {release.version} project in StackBlitz
     </button>
   );
 }

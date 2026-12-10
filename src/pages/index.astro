@@ -1,6 +1,7 @@
 ---
 import Portal from "../layouts/Portal.astro";
 import "../styles/home.css";
+import { release } from "../release";
 
 const operations = [
   ["getAll()", "List", "GET /users"],
@@ -21,7 +22,7 @@ const operations = [
 
 <Portal
   title="Apixa — Define your API once"
-  description="Apixa turns one resource definition into a typed client. Read the docs, run the real package, and keep Stable 2.0.0 separate from Next."
+  description="Apixa turns one resource definition into a typed client. Read the docs and run the real package."
   current="/"
 >
   <div class="home">
@@ -33,11 +34,10 @@ const operations = [
           kinds of records. Apixa takes one resource definition and gives you the typed client.
         </p>
         <div class="actions">
-          <a class="button" href="/docs/">Read the Stable docs</a>
+          <a class="button" href="/docs/">Read the docs</a>
           <a class="button-secondary" href="/playground/">Open the playground</a>
         </div>
         <p class="more-links">
-          <a href="/docs/next/">Next docs</a>
           <a href="/examples/">Examples</a>
           <a href="/architecture/">Architecture</a>
           <a href="https://github.com/a2mby/apixa" target="_blank" rel="noopener noreferrer"
@@ -45,12 +45,7 @@ const operations = [
           >
         </p>
         <p class="install">
-          <code>npm install apixa@2.0.0</code>
-        </p>
-        <p class="install">
-          That command is Stable. <code>npm install apixa</code> follows <code>latest</code>,
-          rechecked on 4 December 2026 as <code>3.0.0-rc.0</code>. The sheets on this page are the
-          unpublished tree, <code>3.0.0-rc.1</code>.
+          <code>{release.install}</code>
         </p>
       </div>
       <div class="stage">
@@ -65,7 +60,7 @@ const api = defineApi(&#123;
     users: &#123; path: "/users" &#125;,
   &#125;,
 &#125;);</pre>
-            <p class="stamp">Next 3.0.0-rc.1</p>
+            <p class="stamp">Apixa {release.version}</p>
           </article>
           <article class="sheetlet" id="sheet-resource">
             <h2>The resource</h2>
@@ -91,10 +86,9 @@ await api.users.create({`{`}
     <section class="spread">
       <h2>One path produces the client.</h2>
       <p class="note">
-        These are the thirteen calls Next generates for <code>/users</code>. A matching path does
+        These are the thirteen calls Apixa generates for <code>/users</code>. A matching path does
         not mean the backend implements that route. Turn one off with
-        <code>operations: &#123; delete: false &#125;</code>. Stable 2.0.0 still generates three
-        more: <code>getBySlug</code>, <code>search</code>, and <code>upsert</code>.
+        <code>operations: &#123; delete: false &#125;</code>.
       </p>
       <div class="calls">
         <ol aria-label="Generated operations">
@@ -152,12 +146,8 @@ const pets = await api.pets.getAll();`}</code></pre>
       <h2>Where to go from here</h2>
       <ul class="packet">
         <li>
-          <a href="/docs/">Stable docs</a>
-          <span>Install and read <code>apixa@2.0.0</code>.</span>
-        </li>
-        <li>
-          <a href="/docs/next/">Next docs</a>
-          <span>This repository, <code>3.0.0-rc.1</code>. Not an npm release.</span>
+          <a href="/docs/">Docs</a>
+          <span>Install and read <code>{release.spec}</code>.</span>
         </li>
         <li>
           <a href="/playground/">Playground</a>

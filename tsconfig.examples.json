@@ -6,19 +6,7 @@
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true,
-    "baseUrl": ".",
-    "paths": {
-      "apixa": ["../src/index.ts"],
-      "apixa/validation": ["../src/validation.ts"],
-      "apixa/react": ["../src/react/index.ts"],
-      "@apixa/core": ["../packages/core/src/index.ts"],
-      "@apixa/mocking": ["../packages/mocking/src/index.ts"],
-      "@apixa/validation": ["../packages/validation/src/index.ts"],
-      "@apixa/react": ["../packages/react/src/index.ts"],
-      "@apixa/react/advanced": ["../packages/react/src/advanced.ts"],
-      "@apixa/internal-shared": ["../packages/internal/shared/src/index.ts"]
-    }
+    "skipLibCheck": true
   },
-  "include": ["examples/next/**/*.ts", "examples/next/**/*.tsx"]
+  "include": ["examples/**/*.ts", "examples/**/*.tsx"]
 }

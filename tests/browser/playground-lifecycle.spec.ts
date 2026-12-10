@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 test("opens the requested example from a URL fragment", async ({ page }) => {
-  await page.goto("/playground/#stable-mock-pets");
-  await expect(page.getByLabel("Version")).toHaveValue("stable");
-  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("stable-mock-pets");
-  await page.evaluate(() => { window.location.hash = "traced-get"; });
-  await expect(page.getByLabel("Version")).toHaveValue("next");
+  await page.goto("/playground/#pagination-nav");
+  await expect(page.getByLabel("Version")).toHaveCount(0);
+  await expect(page.getByLabel("Example", { exact: true })).toHaveValue("pagination-nav");
+  await page.evaluate(() => {
+    window.location.hash = "traced-get";
+  });
   await expect(page.getByLabel("Example", { exact: true })).toHaveValue("traced-get");
 });
 
