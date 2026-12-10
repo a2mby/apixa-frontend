@@ -26,6 +26,18 @@ const operations: [call: string, result: string, method: Method, route: string, 
 
 const themes = { light: githubLight, dark: githubDarkDimmed };
 
+// Where each part of the launch video starts, in seconds.
+const chapters: [seconds: number, label: string, text: string][] = [
+  [0, "The problem", "The same fetch(), URL and error code for every endpoint."],
+  [8, "Define once", "One resource definition."],
+  [11, "13 operations", "A fully typed client from a path and a type."],
+  [16, "File uploads", "Declare a file field; it goes out as multipart."],
+  [20, "Typed errors", "Timeouts, retries, and errors that say what failed."],
+  [25, "Mocking", "No backend yet? The same client returns mock data."],
+  [29, "React hook", "One hook gives you TanStack Query, with optimistic updates."],
+  [34, "Install", "npm install apixa"],
+];
+
 const definition = `import { defineApi } from "apixa";
 
 const api = defineApi({
@@ -128,6 +140,61 @@ const destinations = [
       </div>
     </section>
 
+    <section class="block launch" aria-labelledby="launch-title">
+      <header class="launch-head" data-reveal>
+        <p class="kicker">Launch video · 40 seconds</p>
+        <h2 id="launch-title">The whole client, start to finish.</h2>
+        <p class="note">
+          From one resource definition to the hook in your React component. It starts muted; press
+          play or the speaker for sound. Captions are in the picture.
+        </p>
+      </header>
+
+      <figure class="launch-media" data-launch data-state="paused" data-reveal style="--d: 60ms">
+        <div class="phone">
+          <video
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            width="720"
+            height="1280"
+            poster="/media/apixa-launch-poster.jpg"
+            aria-label="Apixa launch video, 40 seconds, starts muted, captions in the picture. It shows the same fetch() code written again and again, then one resource definition that produces 13 typed operations, file uploads, typed errors, mock data, a React hook, and the command npm install apixa."
+          >
+            <source src="/media/apixa-launch.webm" type='video/webm; codecs="vp9"' />
+            <source src="/media/apixa-launch.mp4" type="video/mp4" />
+          </video>
+          <button type="button" class="launch-toggle" data-launch-toggle aria-label="Play the launch video" aria-pressed="false" hidden>
+            <svg class="icon-play" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6.5 4v12l10-6Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path></svg>
+            <svg class="icon-pause" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"></rect><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"></rect></svg>
+          </button>
+          <button type="button" class="launch-sound" data-launch-sound aria-label="Turn sound on" aria-pressed="false" hidden>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 8v4h3l4 3.5v-11L6 8Z" fill="currentColor"></path>
+              <path class="icon-sound-on" d="M13.5 7a4 4 0 0 1 0 6M15.8 4.8a7 7 0 0 1 0 10.4"></path>
+              <path class="icon-sound-off" d="m13.5 7.5 5 5m0-5-5 5"></path>
+            </svg>
+          </button>
+        </div>
+      </figure>
+
+      <ol class="chapters" aria-label="Video chapters" data-reveal style="--d: 120ms">
+        {
+          chapters.map(([seconds, label, text]) => (
+            <li>
+              <button type="button" data-seek={seconds} disabled>
+                <span class="chapter-time">{`0:${String(seconds).padStart(2, "0")}`}</span>
+                <span class="chapter-label">{label}</span>
+                <span class="chapter-text">{text}</span>
+              </button>
+            </li>
+          ))
+        }
+      </ol>
+    </section>
+
     <section class="block">
       <header class="block-head" data-reveal>
         <p class="kicker">Generated</p>
@@ -223,6 +290,8 @@ const destinations = [
 </Portal>
 
 <script>
+  import { mountLaunchVideo } from "../scripts/launch-video";
   import { mountTabs } from "../scripts/home-tabs";
   mountTabs();
+  mountLaunchVideo();
 </script>
