@@ -41,16 +41,41 @@ export default function Playground({ examples, sources, initialId }: Props) {
   const [narrow, setNarrow] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const runId = useRef(0);
+  const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRun = useRef<number | null>(null);
+
+  function cancelRun() {
+    activeRun.current = null;
+    if (timeout.current !== null) clearTimeout(timeout.current);
+    timeout.current = null;
+  }
   const reduce = useReducedMotion();
   const dark = useDarkTheme();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    cancelRun();
+    setRunning(false);
     setCode(original);
     setOutput(null);
     setSandpackCode(null);
     setBundle(null);
   }, [original]);
+
+  useEffect(() => {
+    function selectHash() {
+      const id = window.location.hash.slice(1);
+      const match = examples.find((example) => example.browser && example.id === id);
+      if (!match) return;
+      setChannel(match.channel);
+      setExampleId(match.id);
+    }
+    selectHash();
+    window.addEventListener("hashchange", selectHash);
+    return () => window.removeEventListener("hashchange", selectHash);
+  }, [examples]);
+
+  useEffect(() => () => cancelRun(), []);
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 800px)");
@@ -77,8 +102,11 @@ export default function Playground({ examples, sources, initialId }: Props) {
     function onMessage(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow) return;
       if (event.origin !== "null") return;
-      const message = parsePlaygroundMessage(event.data, runId.current);
+      const id = activeRun.current;
+      if (id === null) return;
+      const message = parsePlaygroundMessage(event.data, id);
       if (!message) return;
+      cancelRun();
       setOutput(message);
       setRunning(false);
     }
@@ -96,7 +124,9 @@ export default function Playground({ examples, sources, initialId }: Props) {
 
   async function run() {
     if (!selected || !frame.current) return;
+    cancelRun();
     const id = ++runId.current;
+    activeRun.current = id;
     setRunning(true);
     setOutput(null);
     const runtime =
@@ -109,9 +139,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
         transforms: ["typescript"],
         disableESTransforms: true,
       }).code;
-      frame.current.srcdoc = frameDocument(await response.text(), js, id);
-      window.setTimeout(() => {
-        if (runId.current !== id) return;
+      const source = await response.text();
+      if (activeRun.current !== id || !frame.current) return;
+      frame.current.srcdoc = frameDocument(source, js, id);
+      timeout.current = window.setTimeout(() => {
+        if (activeRun.current !== id) return;
+        cancelRun();
         setRunning(false);
         setOutput({
           source: "apixa-playground",
@@ -121,6 +154,8 @@ export default function Playground({ examples, sources, initialId }: Props) {
         });
       }, 15_000);
     } catch (error) {
+      if (activeRun.current !== id) return;
+      cancelRun();
       setRunning(false);
       setOutput({
         source: "apixa-playground",
@@ -163,6 +198,8 @@ export default function Playground({ examples, sources, initialId }: Props) {
           <select
             value={channel}
             onChange={(event) => {
+              cancelRun();
+              setRunning(false);
               const next = event.target.value as "next" | "stable";
               setChannel(next);
               const first = runnable.find((example) => example.channel === next);
@@ -175,7 +212,11 @@ export default function Playground({ examples, sources, initialId }: Props) {
         </label>
         <label>
           Example
-          <select value={selected?.id ?? ""} onChange={(event) => setExampleId(event.target.value)}>
+          <select value={selected?.id ?? ""} onChange={(event) => {
+            cancelRun();
+            setRunning(false);
+            setExampleId(event.target.value);
+          }}>
             {visible.map((example) => (
               <option key={example.id} value={example.id}>
                 {example.title}
@@ -186,7 +227,12 @@ export default function Playground({ examples, sources, initialId }: Props) {
         <button className="button" type="button" onClick={() => void run()} disabled={!selected || running}>
           Run
         </button>
-        <button className="button-secondary" type="button" onClick={() => setCode(original)}>
+        <button className="button-secondary" type="button" onClick={() => {
+          cancelRun();
+          setRunning(false);
+          setOutput(null);
+          setCode(original);
+        }}>
           Reset
         </button>
         <button
