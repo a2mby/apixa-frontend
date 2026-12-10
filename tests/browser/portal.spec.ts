@@ -125,13 +125,14 @@ test("the playground shares edited code and downloads a project", async ({ page,
   await page.goto("/playground/#mock-pets");
   const download = page.getByRole("button", { name: `Download this example as a project for ${release.spec}` });
   await expect(download).toBeVisible();
-  const [file] = await Promise.all([
-    page.waitForEvent("download"),
-    expect(async () => {
-      await download.click();
-    }).toPass({ timeout: 10_000 }),
-  ]);
-  expect(file.suggestedFilename()).toBe("apixa-mock-pets.zip");
+  // A click before hydration does nothing, so retry until a download actually starts.
+  let filename = "";
+  await expect(async () => {
+    const started = page.waitForEvent("download", { timeout: 2_000 });
+    await download.click();
+    filename = (await started).suggestedFilename();
+  }).toPass({ timeout: 20_000 });
+  expect(filename).toBe("apixa-mock-pets.zip");
 
   const link = new URL("http://example.test/playground/#mock-pets");
   const { encodeCode } = await import("../../src/playground/share");

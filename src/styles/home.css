@@ -343,7 +343,7 @@
 
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(1.5rem, 4vw, 3rem);
   margin-top: clamp(3.5rem, 8vw, 6rem);
 }
@@ -414,7 +414,7 @@
 @media (max-width: 960px) {
   .hero,
   .pair {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stage {
@@ -461,11 +461,14 @@
     clip: rect(0 0 0 0);
   }
 
+  /* Two lines per call: [METHOD] call() / path · returns. The badge column never moves. */
   .ops tr {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.25rem 0.75rem;
-    padding: 0.75rem 1rem;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 0.6rem;
+    padding: 0.8rem 1rem 0.8rem calc(1rem + 4.1rem + 0.75rem);
     border-bottom: 1px solid var(--rule);
   }
 
@@ -478,20 +481,40 @@
     border: 0;
   }
 
-  .ops td.op-route {
-    grid-column: 1;
+  .ops td:nth-child(2) {
+    position: absolute;
+    top: 0.8rem;
+    left: 1rem;
+  }
+
+  .ops td.op-call {
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Path and return text each wrap as a whole, under the call. */
+  .ops td.op-route,
+  .ops td.op-result {
+    white-space: nowrap;
   }
 
   .ops td.op-result {
-    grid-column: 2;
-    grid-row: 2;
-    text-align: right;
+    color: var(--ink-faint);
     font-size: 0.82rem;
   }
 
+  .ops td.op-result::before {
+    content: "· ";
+  }
+
+  .op-route code {
+    font-size: 0.8rem;
+  }
+
+  /* The path already shows it is shared. */
   .op-note {
-    display: block;
-    margin: 0.1rem 0 0;
+    display: none;
   }
 }
 
