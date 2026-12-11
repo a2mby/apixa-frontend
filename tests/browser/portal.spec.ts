@@ -30,6 +30,27 @@ test("home explains the product and links to the docs", async ({ page }) => {
   expect(box?.width ?? 0).toBeLessThanOrEqual(width + 1);
 });
 
+test("home and docs share a PNG from their canonical origin", async ({ page, request }) => {
+  const origin = process.env.APIXA_SITE_URL || "https://apixa-frontend.abdalrahmanyounes06.workers.dev";
+  const image = new URL("/og.png", origin);
+  for (const route of ["/", "/docs/"]) {
+    await page.goto(route);
+    const canonical = new URL(route, origin).href;
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", canonical);
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", image.href);
+  }
+
+  // The preview server serves the same asset that will be deployed at the public origin.
+  const response = await request.get(image.pathname);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()["content-type"]).toContain("image/png");
+  const png = await response.body();
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+  expect(png.length).toBeLessThan(5_000_000);
+});
+
 test("docs describe the pinned release and publish no prerelease channel", async ({ page }) => {
   await page.goto("/docs/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(release.version);
