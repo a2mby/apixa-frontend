@@ -48,6 +48,6 @@ To take documentation fixes from a later commit without changing the runtime, ch
 
 ## Hosting
 
-`astro build` writes `dist/`. Any static host can serve it. The site does not call a hosting API, and nothing in this repository deploys. Set the real origin in `astro.config.mjs` (`site`) and `public/robots.txt` before a public deploy; the placeholder is `https://apixa.dev`.
+`astro build` writes `dist/`. Any static host can serve it. The site does not call a hosting API, and nothing in this repository deploys. The build defaults to the public Cloudflare Workers URL. Set `APIXA_SITE_URL` to a different public origin at build time if the portal moves. The homepage and docs use that origin for their canonical URLs and the shared `/og.png` social card.
 
 The default Run button in the playground executes in an opaque, sandboxed iframe and does not call the network. Sandpack, when opened, sends the example to the CodeSandbox bundler.

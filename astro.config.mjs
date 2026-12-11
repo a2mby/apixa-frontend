@@ -4,8 +4,10 @@ import { defineConfig } from "astro/config";
 import sidebar from "./src/generated/sidebar.json" with { type: "json" };
 import { rehypeExternalLinks } from "./src/rehype-external.mjs";
 
+const site = process.env.APIXA_SITE_URL || "https://apixa-frontend.abdalrahmanyounes06.workers.dev";
+
 export default defineConfig({
-  site: "https://apixa.dev",
+  site,
   trailingSlash: "always",
   markdown: {
     rehypePlugins: [rehypeExternalLinks],
@@ -31,7 +33,7 @@ export default defineConfig({
       head: [
         {
           tag: "meta",
-          attrs: { property: "og:image", content: "https://apixa.dev/og.svg" },
+          attrs: { property: "og:image", content: new URL("/og.png", site).href },
         },
         {
           tag: "meta",
